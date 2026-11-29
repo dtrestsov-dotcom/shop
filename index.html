@@ -359,36 +359,63 @@
     if (currentUser.phone) document.getElementById('clientPhone').value = currentUser.phone;
   }
 
-  async function init() {
+    async function init() {
     const statusEl = document.getElementById('statusMsg');
+    updateUserUI();
+
+    // 1. МГНОВЕННАЯ ОТРИСОВКА ИЗ КЭША (0.05 сек — экран сразу с товарами!)
     try {
-      if (window.Telegram?.WebApp?.initDataUnsafe?.user) {
-        const u = window.Telegram.WebApp.initDataUnsafe.user;
-        await syncProfile({ telegram_id: String(u.id), full_name: `${u.first_name || ''} ${u.last_name || ''}`.trim() });
-      } else if (window.WebApp?.initDataUnsafe?.user) {
-        const u = window.WebApp.initDataUnsafe.user;
-        await syncProfile({ max_id: String(u.id), full_name: `${u.first_name || ''} ${u.last_name || ''}`.trim() });
-           } else if (currentUser && currentUser.phone) {
-     await syncProfile({ phone: currentUser.phone });
+      const cProds = JSON.parse(localStorage.getItem('nut_cache_prods') || 'null');
+      const cGroups = JSON.parse(localStorage.getItem('nut_cache_groups') || 'null');
+      if (Array.isArray(cProds) && cProds.length) {
+        products = cProds;
+        groups = Array.isArray(cGroups) ? cGroups : [];
+        products.forEach(p => { if (selectedVariants[p.id] == null) selectedVariants[p.id] = 0; });
+        if (statusEl) statusEl.style.display = 'none';
+        renderCategories(); populateGroups(); renderProducts();
       }
-      updateUserUI();
-await sbFetch('rpc/refresh_group_dates', { method: 'POST', body: '{}' }).catch(() => {});
+    } catch (_) {}
+
+    // 2. ПАРАЛЛЕЛЬНАЯ ЗАГРУЗКА СВЕЖИХ ТОВАРОВ, ГРУПП И ПРОФИЛЯ В ФОНЕ
+    try {
+      const authTask = (async () => {
+        if (window.Telegram?.WebApp?.initDataUnsafe?.user) {
+          const u = window.Telegram.WebApp.initDataUnsafe.user;
+          await syncProfile({ telegram_id: String(u.id), full_name: `${u.first_name || ''} ${u.last_name || ''}`.trim() });
+        } else if (window.WebApp?.initDataUnsafe?.user) {
+          const u = window.WebApp.initDataUnsafe.user;
+          await syncProfile({ max_id: String(u.id), full_name: `${u.first_name || ''} ${u.last_name || ''}`.trim() });
+        } else if (currentUser && currentUser.phone) {
+          await syncProfile({ phone: currentUser.phone });
+        }
+        updateUserUI();
+      })();
 
       const [prods, grps] = await Promise.all([
-           sbFetch('products?is_active=eq.true&order=id.asc'),
-        sbFetch('pickup_groups?is_active=eq.true')
+        sbFetch('products?is_active=eq.true&order=id.asc'),
+        sbFetch('pickup_groups?is_active=eq.true'),
+        authTask
       ]);
-      products = prods || []; groups = grps || [];
-      products.forEach(p => { selectedVariants[p.id] = 0; });
 
-      statusEl.style.display = products.length ? 'none' : 'block';
-      if (!products.length) statusEl.textContent = 'База подключена, но товаров пока нет.';
-
+      if (Array.isArray(prods)) {
+        products = prods;
+        localStorage.setItem('nut_cache_prods', JSON.stringify(prods));
+      }
+      if (Array.isArray(grps)) {
+        groups = grps;
+        localStorage.setItem('nut_cache_groups', JSON.stringify(grps));
+      }
+      products.forEach(p => { if (selectedVariants[p.id] == null) selectedVariants[p.id] = 0; });
+      if (statusEl) statusEl.style.display = 'none';
       renderCategories(); populateGroups(); renderProducts();
     } catch (err) {
-      statusEl.style.display = 'block';
-      statusEl.innerHTML = `Ошибка базы:<br><small style="color:#dc2626">${err.message}</small>`;
+      if (!products.length && statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = `Ошибка базы:<br><small style="color:#dc2626">${err.message}</small>`;
+      }
     }
+  }
+
   }
 
    const CAT_ICONS = {
