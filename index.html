@@ -725,20 +725,45 @@ await sbFetch('rpc/refresh_group_dates', { method: 'POST', body: '{}' }).catch((
       const phone = document.getElementById('clientPhone').value.trim();
       const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
       try {
-        const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
+              const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
+      const curDigits = (currentUser?.phone || '').replace(/\D/g, '').slice(-10);
+      const newDigits = phone.replace(/\D/g, '').slice(-10);
+      const isGuest = !currentUser || (!curDigits && !currentUser.telegram_id && !currentUser.max_user_id);
+
+      if (isGuest) {
         await syncProfile({
           phone,
-          full_name: name || currentUser?.full_name || '',
-          telegram_id: (tgUser ? String(tgUser.id) : null) || currentUser?.telegram_id || null,
-          max_user_id: currentUser?.max_user_id || null,
+          full_name: name || '',
+          telegram_id: (tgUser ? String(tgUser.id) : null),
           default_group_id: gid
         });
-        const data = await sbFetch('rpc/create_order_and_deduct_stock', {
-          method: 'POST',
-                 body: JSON.stringify({ p_user_id: currentUser?.id || null, p_group_id: gid, p_name: name, p_phone: phone, p_items: cart, p_total: total, p_payment: document.getElementById('paymentSelect')?.value || 'Наличными', p_comment: (document.getElementById('clientComment') || document.getElementById('orderComment'))?.value.trim() || '' })
+      } else if (curDigits && newDigits === curDigits && !currentUser.full_name && name) {
+        await syncProfile({
+          phone: currentUser.phone,
+          full_name: name,
+          telegram_id: currentUser.telegram_id || null,
+          max_user_id: currentUser.max_user_id || null,
+          default_group_id: gid
         });
-        alert(`Заказ ${data.order_number} оформлен на ${total} ₽!`);
-        cart = []; updateCartBar(); closeModal('cartModal'); init();
+      }
+
+      const data = await sbFetch('rpc/create_order_and_deduct_stock', {
+        method: 'POST',
+        body: JSON.stringify({
+          p_user_id: currentUser?.id || null,
+          p_group_id: gid,
+          p_name: name,
+          p_phone: phone,
+          p_items: cart,
+          p_total: total,
+          p_payment: document.getElementById('paymentSelect')?.value || 'Наличными',
+          p_comment: (document.getElementById('clientComment') || document.getElementById('orderComment'))?.value.trim() || ''
+        })
+      });
+      const orderNum = data?.id ? '№' + data.id : (data?.order_number || '');
+      alert(`Заказ ${orderNum} оформлен на ${total} ₽!`);
+      cart = []; updateCartBar(); closeModal('cartModal'); init();
+
       } catch (err) { alert('Ошибка: ' + err.message); } finally { btn.disabled = false; btn.textContent = 'Оформить заказ'; }
     }
      if (!window.Telegram?.WebApp?.initDataUnsafe?.user && !window.WebApp?.initDataUnsafe?.user && currentUser?.phone) {
