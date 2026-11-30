@@ -705,10 +705,14 @@
           </tr>`;
       }).join('');
 
-      const totalBlock = hasPriceChange
-        ? `<div class="tot-old">Предварительно при заказе: ${o.total_amount} ₽</div>
-           <div class="tot">ИТОГО К ОПЛАТЕ: ${actualTotal} ₽ (${o.payment_method})</div>`
-        : `<div class="tot">ИТОГО: ${o.total_amount} ₽ (${o.payment_method})</div>`;
+         const oldMatch = String(o.comment || '').match(/было\s+(\d+)\s*₽/i);
+    const prevSum = oldMatch ? Number(oldMatch[1]) : Number(o.total_amount || 0);
+    const showOldSum = hasPriceChange || (oldMatch && prevSum !== actualTotal);
+
+    const totalBlock = showOldSum
+      ? `<div class="tot-old">Предыдущая сумма при заказе: ${prevSum} ₽</div>
+         <div class="tot">ИТОГО К ОПЛАТЕ: ${actualTotal} ₽ (${o.payment_method})</div>`
+      : `<div class="tot">ИТОГО: ${actualTotal} ₽ (${o.payment_method})</div>`;
 
       return `
         <div class="slip">
