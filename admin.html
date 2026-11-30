@@ -775,6 +775,10 @@
 
   function renderOrdersTab() {
     const w = window.selectedOrderWeek || 0;
+    const fNum = (window.orderSearchNum || '').trim();
+    const fPhone = (window.orderSearchPhone || '').trim();
+    const fGrp = (window.orderSearchGrp || '').trim();
+
     const getGrpName = (gid) => {
       const g = (window.allGroups || []).find(x => x.id === gid);
       return g ? g.name : (gid || 'Без группы');
@@ -787,14 +791,6 @@
       return (g ? (g.week_num || 1) : 1) === wk;
     }).length;
 
-    const filtered = (window.allOrders || [])
-      .filter(o => {
-        if (w === 0) return true;
-        const g = (window.allGroups || []).find(x => x.id === o.group_id);
-        return (g ? (g.week_num || 1) : 1) === w;
-      })
-      .sort((a, b) => (b.status === 'cancel_requested' ? 1 : 0) - (a.status === 'cancel_requested' ? 1 : 0) || getGrpName(a.group_id).localeCompare(getGrpName(b.group_id), 'ru') || a.id - b.id);
-
     const btnStyle = (wk) => wk === w
       ? 'background:#16a34a; box-shadow:0 0 0 2px #bbf7d0;'
       : 'background:#4b5563;';
@@ -804,65 +800,126 @@
       ? `🖨️ Печать всех новых (${countNew(0)})`
       : `🖨️ Печать Недели ${w} (${countNew(w)})`;
 
-    let lastGrpHeader = '';
-    const cardsHtml = filtered.map(o => {
-      const grp = window.allGroups.find(g => g.id === o.group_id);
-      const grpTitle = getGrpName(o.group_id);
-      const grpBanner = grpTitle !== lastGrpHeader
-        ? `<div style="background:#e5e7eb; color:#111827; font-weight:800; font-size:14px; padding:8px 12px; border-radius:8px; margin:14px 0 6px 0;">📍 ${grpTitle}</div>`
-        : '';
-      lastGrpHeader = grpTitle;
-      const wk = grp ? (grp.week_num || 1) : 1;
-      const dt = new Date(o.created_at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
-      const numLabel = o.order_number.startsWith('№') ? o.order_number : '№' + o.id;
-      const itemsHtml = (o.items || []).map(i => `• ${i.name} (${i.size}) × ${i.qty} = ${i.price * i.qty} ₽`).join('<br>');
-      const isCancelReq = o.status === 'cancel_requested';
-      const doneBtn = o.status === 'new' ? `<button class="btn sm" onclick="markDone(${o.id})">Выдан ✓</button>` : '';
-      const badgeHtml = isCancelReq
-        ? '<span class="badge" style="background:#fee2e2; color:#b91c1c;">⚠️ Запрос отмены</span>'
-        : `<span class="badge ${o.status === 'new' ? 'new' : ''}">${o.status === 'new' ? 'Новый' : 'Выдан'}</span>`;
-      const cancelBtns = isCancelReq
-        ? `<button class="btn sm" style="background:#dc2626;" onclick="cancelOrder(${o.id}, '${numLabel}')">✅ Подтвердить отмену</button>
-           <button class="btn sm gray" onclick="rejectCancel(${o.id})">↩️ Оставить</button>`
-        : `<button class="btn sm" style="background:#dc2626;" onclick="cancelOrder(${o.id}, '${numLabel}')">🗑️</button>`;
-      const commentHtml = o.comment ? `<div style="font-size:12px; color:#b91c1c; background:#fef2f2; padding:6px 8px; border-radius:6px; margin-bottom:6px;">💬 ${o.comment}</div>` : '';
-      return grpBanner + `
-      <div class="card" style="${isCancelReq ? 'border:2px solid #ef4444;' : ''}">
-        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
-          <b>Заказ ${numLabel} <span style="font-weight:400; color:#6b7280; font-size:13px;">от ${dt}</span></b>
-          ${badgeHtml}
-        </div>
-        <div style="font-size:13px;margin-bottom:6px;">📍 <b>${grpTitle}</b> <small style="color:#6b7280;">(Нед. ${wk})</small> | 👤 ${o.customer_name} (${o.customer_phone})</div>
-        ${commentHtml}
-        <div style="font-size:12px;background:#f9fafb;padding:8px;border-radius:8px;margin-bottom:8px;">${itemsHtml}</div>
-        <div class="row" style="justify-content:space-between;">
-          <b>Итого: ${o.total_amount} ₽ (${o.payment_method})</b>
-          <div class="row">
-            <button class="btn sm gray" onclick="printOrders([${o.id}])">🖨️ На пакет</button>
-            ${doneBtn}
-            ${cancelBtns}
+    const buildOrdersCards = () => {
+      const numDigits = fNum.replace(/\D/g, '');
+      const phoneDigits = fPhone.replace(/\D/g, '');
+      const grpQuery = fGrp.toLowerCase();
+
+      const filtered = (window.allOrders || [])
+        .filter(o => {
+          if (w !== 0) {
+            const g = (window.allGroups || []).find(x => x.id === o.group_id);
+            if ((g ? (g.week_num || 1) : 1) !== w) return false;
+          }
+          if (fNum) {
+            const rawNum = String(o.order_number || o.id || '').toLowerCase();
+            const idStr = String(o.id || '');
+            if (!rawNum.includes(fNum.toLowerCase()) && !(numDigits && idStr.includes(numDigits))) return false;
+          }
+          if (fPhone) {
+            const oPhone = String(o.customer_phone || '');
+            const oDigits = oPhone.replace(/\D/g, '');
+            if (!oPhone.includes(fPhone) && !(phoneDigits && oDigits.includes(phoneDigits))) return false;
+          }
+          if (grpQuery) {
+            const gName = getGrpName(o.group_id).toLowerCase();
+            const gId = String(o.group_id || '').toLowerCase();
+            if (!gName.includes(grpQuery) && !gId.includes(grpQuery)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (b.status === 'cancel_requested' ? 1 : 0) - (a.status === 'cancel_requested' ? 1 : 0) || getGrpName(a.group_id).localeCompare(getGrpName(b.group_id), 'ru') || a.id - b.id);
+
+      if (!filtered.length) {
+        return '<div class="card" style="color:#6b7280; text-align:center;">В выбранной неделе заказов пока нет</div>';
+      }
+
+      let lastGrpHeader = '';
+      return filtered.map(o => {
+        const grp = (window.allGroups || []).find(g => g.id === o.group_id);
+        const grpTitle = getGrpName(o.group_id);
+        const grpBanner = grpTitle !== lastGrpHeader
+          ? `<div style="background:#e5e7eb; color:#111827; font-weight:800; font-size:14px; padding:8px 12px; border-radius:8px; margin:14px 0 6px 0;">📍 ${grpTitle}</div>`
+          : '';
+        lastGrpHeader = grpTitle;
+        const wk = grp ? (grp.week_num || 1) : 1;
+        const dt = new Date(o.created_at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        const numLabel = (o.order_number && o.order_number.startsWith('№')) ? o.order_number : '№' + o.id;
+        const itemsHtml = (o.items || []).map(i => `• ${i.name} (${i.size}) × ${i.qty} = ${i.price * i.qty} ₽`).join('<br>');
+        const isCancelReq = o.status === 'cancel_requested';
+        const doneBtn = o.status === 'new' ? `<button class="btn sm" onclick="markDone(${o.id})">Выдан ✓</button>` : '';
+        const badgeHtml = isCancelReq
+          ? '<span class="badge" style="background:#fee2e2; color:#b91c1c;">⚠️ Запрос отмены</span>'
+          : `<span class="badge ${o.status === 'new' ? 'new' : ''}">${o.status === 'new' ? 'Новый' : 'Выдан'}</span>`;
+        const cancelBtns = isCancelReq
+          ? `<button class="btn sm" style="background:#dc2626;" onclick="cancelOrder(${o.id}, '${numLabel}')">✅ Подтвердить отмену</button>
+             <button class="btn sm gray" onclick="rejectCancel(${o.id})">↩️ Оставить</button>`
+          : `<button class="btn sm" style="background:#dc2626;" onclick="cancelOrder(${o.id}, '${numLabel}')">🗑️</button>`;
+        const commentHtml = o.comment ? `<div style="font-size:12px; color:#b91c1c; background:#fef2f2; padding:6px 8px; border-radius:6px; margin-bottom:6px;">💬 ${o.comment}</div>` : '';
+        return grpBanner + `
+        <div class="card" style="${isCancelReq ? 'border:2px solid #ef4444;' : ''}">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+            <b>Заказ ${numLabel} <span style="font-weight:400; color:#6b7280; font-size:13px;">от ${dt}</span></b>
+            ${badgeHtml}
           </div>
-        </div>
-      </div>`;
-    }).join('');
+          <div style="font-size:13px;margin-bottom:6px;">📍 <b>${grpTitle}</b> <small style="color:#6b7280;">(Нед. ${wk})</small> | 👤 ${o.customer_name} (${o.customer_phone})</div>
+          ${commentHtml}
+          <div style="font-size:12px;background:#f9fafb;padding:8px;border-radius:8px;margin-bottom:8px;">${itemsHtml}</div>
+          <div class="row" style="justify-content:space-between;">
+            <b>Итого: ${o.total_amount} ₽ (${o.payment_method})</b>
+            <div class="row">
+              <button class="btn sm gray" onclick="printOrders([${o.id}])">🖨️ На пакет</button>
+              ${doneBtn}
+              ${cancelBtns}
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    };
+
+    window.updateOrderFilters = () => {
+      window.orderSearchNum = document.getElementById('fltOrderNum')?.value || '';
+      window.orderSearchPhone = document.getElementById('fltOrderPhone')?.value || '';
+      window.orderSearchGrp = document.getElementById('fltOrderGrp')?.value || '';
+      const box = document.getElementById('ordersFilteredBox');
+      if (box) box.innerHTML = buildOrdersCards();
+    };
+
+    window.clearOrderFilters = () => {
+      window.orderSearchNum = '';
+      window.orderSearchPhone = '';
+      window.orderSearchGrp = '';
+      renderOrdersTab();
+    };
+
+    const groupOptions = (window.allGroups || [])
+      .map(g => `<option value="${g.name}">`)
+      .join('');
 
     const headerHtml = `
       <div class="card" style="padding:10px; margin-bottom:10px;">
         <div style="font-size:12px; font-weight:700; color:#6b7280; margin-bottom:6px;">📅 Показать заказы по неделям:</div>
         <div class="row" style="margin-bottom:8px;">
           <button class="btn sm" style="${btnStyle(0)}" onclick="setOrderWeek(0)">Все (${countNew(0)})</button>
-          <button class="btn sm" style="${btnStyle(1)}" onclick="setOrderWeek(1)">⚪ Нед. 1 (${countNew(1)})</button>
-          <button class="btn sm" style="${btnStyle(2)}" onclick="setOrderWeek(2)">🔘 Нед. 2 (${countNew(2)})</button>
-          <button class="btn sm" style="${btnStyle(3)}" onclick="setOrderWeek(3)">🔵 Нед. 3 (${countNew(3)})</button>
-          <button class="btn sm" style="${btnStyle(4)}" onclick="setOrderWeek(4)">🟢 Нед. 4 (${countNew(4)})</button>
+          <button class="btn sm" style="${btnStyle(1)}" onclick="setOrderWeek(1)">🟢 Нед. 1 (${countNew(1)})</button>
+          <button class="btn sm" style="${btnStyle(2)}" onclick="setOrderWeek(2)">🔵 Нед. 2 (${countNew(2)})</button>
+          <button class="btn sm" style="${btnStyle(3)}" onclick="setOrderWeek(3)">🟡 Нед. 3 (${countNew(3)})</button>
+          <button class="btn sm" style="${btnStyle(4)}" onclick="setOrderWeek(4)">🟣 Нед. 4 (${countNew(4)})</button>
         </div>
-        <div class="row">
+        <div class="row" style="margin-bottom:8px;">
           <button class="btn sm" style="flex:1; background:#111827;" onclick="${printAction}">${printTitle}</button>
           ${countNew(w) > 0 ? `<button class="btn sm" style="flex:1; background:#16a34a;" onclick="markWeekDone(${w})">✅ Выдать все (${countNew(w)})</button>` : ''}
         </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:6px; border-top:1px solid #e5e7eb; padding-top:8px;">
+          <input id="fltOrderNum" type="text" placeholder="🔎 № заказа (напр. 320)" value="${fNum.replace(/"/g, '&quot;')}" oninput="updateOrderFilters()" style="padding:7px 9px; border:1px solid #d1d5db; border-radius:8px; font-size:13px;">
+          <input id="fltOrderPhone" type="text" placeholder="📱 Телефон (любые цифры)" value="${fPhone.replace(/"/g, '&quot;')}" oninput="updateOrderFilters()" style="padding:7px 9px; border:1px solid #d1d5db; border-radius:8px; font-size:13px;">
+          <input id="fltOrderGrp" list="orderGrpDatalist" type="text" placeholder="📍 Группа ЖК (список/ввод)" value="${fGrp.replace(/"/g, '&quot;')}" oninput="updateOrderFilters()" style="padding:7px 9px; border:1px solid #d1d5db; border-radius:8px; font-size:13px;">
+          <datalist id="orderGrpDatalist">${groupOptions}</datalist>
+          <button class="btn sm gray" onclick="clearOrderFilters()" style="padding:7px 10px;">✕ Сброс</button>
+        </div>
       </div>`;
 
-    document.getElementById('ordersList').innerHTML = headerHtml + (cardsHtml || '<div class="card" style="color:#6b7280; text-align:center;">В выбранной неделе заказов пока нет</div>');
+    document.getElementById('ordersList').innerHTML = headerHtml + `<div id="ordersFilteredBox">${buildOrdersCards()}</div>`;
   }
   async function markWeekDone(w) {
     const targets = (window.allOrders || []).filter(o => {
