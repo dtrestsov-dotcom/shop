@@ -548,17 +548,21 @@
     const orders = await req(`rest/v1/orders?created_at=gte.${from}T00:00:00&created_at=lte.${to}T23:59:59&order=created_at.desc`);
     const filtered = (orders || []).filter(o => !checkedGrps.length || checkedGrps.includes(o.group_id));
 
+       const filteredIds = new Set(filtered.map(o => o.id));
     const demand = {};
-    filtered.forEach(o => {
+    const otherDemand = {};
+    (window.allOrders || []).forEach(o => {
+      if (o.status !== 'new') return;
+      const target = filteredIds.has(o.id) ? demand : otherDemand;
       (o.items || []).forEach(it => {
         const w = (Number(it.weight_kg) || 0.5) * (Number(it.qty) || 1);
-        demand[it.id] = (demand[it.id] || 0) + w;
+        target[it.id] = (target[it.id] || 0) + w;
       });
     });
 
     const rows = allProducts.map(p => {
       const ordKg = Number((demand[p.id] || 0).toFixed(3));
-      const freeStock = Number(p.stock_kg) || 0;
+      const freeStock = Number(((Number(p.stock_kg) || 0) + (otherDemand[p.id] || 0)).toFixed(3));
       const minStock = Number(p.min_stock_kg) || 0;
       const boxKg = Number(p.box_weight_kg) || 5;
       const avail = freeStock > 0 ? freeStock : 0;
