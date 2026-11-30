@@ -801,6 +801,10 @@
       : `🖨️ Печать Недели ${w} (${countNew(w)})`;
 
     const buildOrdersCards = () => {
+          const buildOrdersCards = () => {
+      const fNum = (window.orderSearchNum || '').trim();
+      const fPhone = (window.orderSearchPhone || '').trim();
+      const fGrp = (window.orderSearchGrp || '').trim();
       const numDigits = fNum.replace(/\D/g, '');
       const phoneDigits = fPhone.replace(/\D/g, '');
       const grpQuery = fGrp.toLowerCase();
