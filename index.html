@@ -300,9 +300,9 @@
     try {
       let p = null;
       const ex = await sbFetch(`profiles?${col}=eq.${encodeURIComponent(val)}&select=*`);
-      p = Array.isArray(ex) ? ex : ex;
+      p = Array.isArray(ex) ? ex.at(0) : ex;
 
-      const phoneToFind = userData.phone || (p && p.phone) || (currentUser && currentUser.phone);
+      const phoneToFind = userData.phone || (p && p.phone);
       let phoneProf = null;
       if (phoneToFind) {
         const clean10 = String(phoneToFind).replace(/\D/g, '').slice(-10);
@@ -316,32 +316,31 @@
       if (!p && phoneProf) p = phoneProf;
 
       if (!p) {
+        const payload = { ...userData };
         const cr = await sbFetch('profiles', {
           method: 'POST',
           headers: { 'Prefer': 'return=representation' },
-          body: JSON.stringify(userData)
-        });
-         p = Array.isArray(cr) ? cr.at(0) : cr;
- } else {
-   if (Array.isArray(p)) p = p.at(0);
-   if (Array.isArray(phoneProf)) phoneProf = phoneProf.at(0);
-   if (phoneProf && phoneProf.id !== p.id) {
+          body: JSON.stringify(payload)
+        }).catch(() => null);
+        p = (Array.isArray(cr) ? cr.at(0) : cr) || payload;
+      } else {
+        if (phoneProf && phoneProf.id !== p.id) {
           await sbFetch(`profiles?id=eq.${phoneProf.id}`, { method: 'DELETE' }).catch(() => {});
         }
         const merged = {
           telegram_id: userData.telegram_id || p.telegram_id || (phoneProf && phoneProf.telegram_id) || null,
           max_id: userData.max_id || p.max_id || (phoneProf && phoneProf.max_id) || null,
+          vk_id: userData.vk_id || p.vk_id || (phoneProf && phoneProf.vk_id) || null,
           phone: userData.phone || p.phone || (phoneProf && phoneProf.phone) || null,
-          full_name: (userData.phone && userData.full_name)
-            ? userData.full_name
-            : (p.full_name || (phoneProf && phoneProf.full_name) || userData.full_name || null)
+          full_name: (p.full_name && p.full_name !== 'Покупатель') ? p.full_name : (userData.full_name || (phoneProf && phoneProf.full_name) || ''),
+          default_group_id: userData.default_group_id || p.default_group_id || (phoneProf && phoneProf.default_group_id) || null
         };
         const upd = await sbFetch(`profiles?id=eq.${p.id}`, {
           method: 'PATCH',
           headers: { 'Prefer': 'return=representation' },
           body: JSON.stringify(merged)
-        });
-             p = (Array.isArray(upd) ? upd.at(0) : upd) || { ...p, ...merged };
+        }).catch(() => null);
+        p = (Array.isArray(upd) ? upd.at(0) : upd) || { ...p, ...merged };
       }
 
       if (p) {
