@@ -892,8 +892,13 @@
       renderOrdersTab();
     };
 
-    const groupOptions = (window.allGroups || [])
-      .map(g => `<option value="${g.name}">`)
+       const uniqueGroupNames = [...new Set((window.allGroups || [])
+      .map(g => (g.name || '').trim())
+      .filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b, 'ru'));
+
+    const groupOptions = uniqueGroupNames
+      .map(name => `<option value="${name.replace(/"/g, '&quot;')}">`)
       .join('');
 
     const headerHtml = `
