@@ -472,11 +472,12 @@
   function renderProducts() {
     const q = document.getElementById('searchInput').value.toLowerCase().trim();
     const favs = getFavs();
-    document.getElementById('productsGrid').innerHTML = products
+       document.getElementById('productsGrid').innerHTML = products
       .filter(p => {
         const matchCat = activeCategory === 'Все' ? true : (activeCategory === 'Избранное' ? favs.includes(p.id) : p.category === activeCategory);
+        const matchQ = !q || (p.name || '').toLowerCase().includes(q) || String(p.id || '').includes(q);
+        return matchCat && matchQ;
       })
-      .sort((a, b) => String(a.id).padStart(6, '0').localeCompare(String(b.id).padStart(6, '0')))
       .map(p => {
         const vi = selectedVariants[p.id] || 0, v = p.variants[vi];
         const inCart = cart.find(c => c.id === p.id && c.size === v.size);
