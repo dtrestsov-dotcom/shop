@@ -916,16 +916,66 @@
   let lastPackingHtml = '';
   let lastPackingTitle = '';
 
-  function renderPackingTab(w) {
+   function renderPackingTab(w) {
+    const prevWeek = window.selectedPackingWeek;
     window.selectedPackingWeek = w;
-    const grpIds = (window.allGroups || []).filter(g => w === 0 || (g.week_num || 1) === w).map(g => g.id);
-    const orders = (window.allOrders || []).filter(o => o.status === 'new' && grpIds.includes(o.group_id));
+    if (prevWeek !== w || !window.packingCheckedGroups) {
+      window.packingCheckedGroups = {};
+      (window.allGroups || []).forEach(g => {
+        const hasNew = (window.allOrders || []).some(o => o.status === 'new' && o.group_id === g.id);
+        window.packingCheckedGroups[g.id] = (w === 0) ? false : hasNew;
+      });
+    }
+
+    const weekGroups = (window.allGroups || [])
+      .filter(g => w === 0 || (g.week_num || 1) === w)
+      .sort((a, b) => (a.week_num || 1) - (b.week_num || 1) || (a.name || '').localeCompare(b.name || '', 'ru'));
+
+    window.togglePackingGroup = (gid, checked) => {
+      window.packingCheckedGroups[gid] = checked;
+      renderPackingTab(window.selectedPackingWeek);
+    };
+
+    window.selectAllPackingGroups = (state) => {
+      weekGroups.forEach(g => { window.packingCheckedGroups[g.id] = state; });
+      renderPackingTab(window.selectedPackingWeek);
+    };
+
+    const groupsHtml = weekGroups.map(g => {
+      const newCnt = (window.allOrders || []).filter(o => o.status === 'new' && o.group_id === g.id).length;
+      const doneCnt = (window.allOrders || []).filter(o => o.status === 'completed' && o.group_id === g.id).length;
+      const isIssued = newCnt === 0 && doneCnt > 0;
+      const isChecked = !!window.packingCheckedGroups[g.id];
+      const badge = isIssued
+        ? '<span style="background:#dcfce7;color:#15803d;padding:1px 6px;border-radius:6px;font-size:11px;font-weight:700;">✅ Выдана</span>'
+        : `<span style="color:#6b7280;font-size:11px;">(${newCnt} зак.)</span>`;
+      const wkTag = w === 0 ? `<small style="color:#2563eb;font-weight:700;">[Нед.${g.week_num || 1}]</small> ` : '';
+      return `<label style="display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid ${isChecked ? '#16a34a' : '#d1d5db'};background:${isChecked ? '#f0fdf4' : '#fff'};border-radius:8px;font-size:12px;cursor:pointer;">
+        <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="togglePackingGroup('${g.id}', this.checked)">
+        <span>${wkTag}<b>${g.name}</b> ${badge}</span>
+      </label>`;
+    }).join('');
+
+    const selectedGroupIds = weekGroups.filter(g => window.packingCheckedGroups[g.id]).map(g => g.id);
+    const selectedNames = weekGroups.filter(g => window.packingCheckedGroups[g.id]).map(g => g.name);
+    const orders = (window.allOrders || []).filter(o => o.status === 'new' && selectedGroupIds.includes(o.group_id));
     const resDiv = document.getElementById('packingResult');
 
-    lastPackingTitle = w === 0 ? 'Все недели (новые заказы)' : `Неделя ${w} (новые заказы: ${orders.length} шт.)`;
+    const filterBoxHtml = `
+      <div class="card" style="padding:10px;margin-bottom:10px;">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <span style="font-size:12px;font-weight:700;color:#374151;">📍 Выберите группы ЖК для фасовки (${selectedGroupIds.length} из ${weekGroups.length}):</span>
+          <div class="row" style="gap:4px;">
+            <button class="btn sm gray" style="padding:3px 8px;font-size:11px;" onclick="selectAllPackingGroups(true)">Выбрать все</button>
+            <button class="btn sm gray" style="padding:3px 8px;font-size:11px;" onclick="selectAllPackingGroups(false)">Снять все</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">${groupsHtml || '<span style="color:#6b7280;font-size:12px;">Нет групп</span>'}</div>
+      </div>`;
 
+    lastPackingTitle = (w === 0 ? 'Выборочная фасовка (Все недели)' : `Неделя ${w}`) + ` — ${selectedNames.join(', ') || 'группы не выбраны'} (заказов: ${orders.length} шт.)`;
     if (!orders.length) {
-      resDiv.innerHTML = `<div class="card" style="color:#6b7280; text-align:center;">Новых заказов для фасовки по ${w === 0 ? 'всем неделям' : 'Неделе ' + w} пока нет.</div>`;
+      resDiv.innerHTML = filterBoxHtml + `<div class="card" style="color:#6b7280;text-align:center;">${selectedGroupIds.length ? 'По выбранным группам новых заказов для фасовки нет' : 'Отметьте галочкой хотя бы одну группу ЖК выше'}</div>`;
       lastPackingHtml = '';
       return;
     }
@@ -936,14 +986,7 @@
         const key = `${it.id}__${it.size}`;
         if (!map[key]) {
           const prod = (allProducts || []).find(p => p.id === it.id);
-          map[key] = {
-            id: it.id,
-            category: prod ? prod.category : 'Прочее',
-            name: it.name,
-            size: it.size,
-            weight_kg: Number(it.weight_kg) || 0.5,
-            qty: 0
-          };
+          map[key] = { id: it.id, category: prod ? prod.category : 'Прочее', name: it.name, size: it.size, weight_kg: Number(it.weight_kg) || 0.5, qty: 0 };
         }
         map[key].qty += Number(it.qty) || 1;
       });
@@ -966,19 +1009,11 @@
       <table>
         <thead><tr><th>Арт.</th><th>Товар</th><th>Фасовка</th><th>Кол-во пакетов</th><th>Всего вес</th><th>Готово</th></tr></thead>
         <tbody>
-          ${list.map(x => `
-            <tr>
-              <td>${x.id}</td>
-              <td><b>${x.name}</b></td>
-              <td><b>${x.size}</b></td>
-              <td style="font-size:16px;"><b>${x.qty} шт.</b></td>
-              <td>${Number((x.qty * x.weight_kg).toFixed(3))} кг</td>
-              <td style="text-align:center;">☐</td>
-            </tr>`).join('')}
+          ${list.map(x => `<tr><td>${x.id}</td><td><b>${x.name}</b></td><td><b>${x.size}</b></td><td style="font-size:16px;"><b>${x.qty} шт.</b></td><td>${Number((x.qty * x.weight_kg).toFixed(3))} кг</td><td style="text-align:center;">☐</td></tr>`).join('')}
         </tbody>
       </table>`).join('');
 
-    resDiv.innerHTML = `<div style="font-weight:700; font-size:14px; margin-bottom:8px;">📋 ${lastPackingTitle}</div>` +
+    resDiv.innerHTML = filterBoxHtml + `<div style="font-weight:700; font-size:14px; margin-bottom:8px;">📋 ${lastPackingTitle}</div>` +
       Object.entries(byCat).map(([cat, list]) => `
         <div class="card">
           <div style="font-weight:700; color:#2e7d32; margin-bottom:8px; border-bottom:1px solid #e5e7eb; padding-bottom:4px;">${cat}</div>
@@ -986,7 +1021,7 @@
             <label style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px dashed #f3f4f6; font-weight:normal; color:#111827; cursor:pointer;">
               <span style="display:flex; align-items:center; gap:8px;">
                 <input type="checkbox" style="width:18px; height:18px;">
-                <span><small style="color:#6b7280; font-family:monospace;">[${x.id}]</small> <b>${x.name}</b> — <span style="background:#fef3c7; padding:2px 6px; border-radius:6px; font-weight:700;">${x.size}</span></span>
+                <span><small style="color:#6b7280; font-family:monospace;">[${x.id}]</small> <b>${x.name}</b> — <span style="background:#fef3c7; padding:2px 6px; border-radius:4px; font-weight:700;">${x.size}</span></span>
               </span>
               <span style="font-size:15px; font-weight:800; color:#111827;">${x.qty} шт. <small style="font-weight:400; color:#6b7280;">(${Number((x.qty * x.weight_kg).toFixed(3))} кг)</small></span>
             </label>`).join('')}
