@@ -432,28 +432,49 @@
 
   function setCategory(c) { activeCategory = c; renderCategories(); renderProducts(); }
 
-  function populateGroups() {
+   function populateGroups() {
     const sel = document.getElementById('groupSelect');
     sel.innerHTML = '<option value="">-- Выберите группу --</option>' + groups.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
-    const ug = new URLSearchParams(window.location.search).get('group') || currentUser?.default_group_id;
-    if (ug && groups.some(g => g.id === ug)) sel.value = ug;
+    const urlGrp = new URLSearchParams(window.location.search).get('group');
+    const savedGrp = localStorage.getItem('locked_group_id');
+    const lockedGrp = currentUser?.default_group_id || savedGrp;
+    const ug = lockedGrp || urlGrp;
+
+    if (ug && groups.some(g => g.id === ug)) {
+      sel.value = ug;
+      localStorage.setItem('locked_group_id', ug);
+      sel.disabled = true;
+      sel.style.opacity = '0.85';
+      sel.style.cursor = 'not-allowed';
+      sel.title = 'Группа вашего ЖК закреплена автоматически';
+    } else {
+      sel.disabled = false;
+      sel.style.opacity = '1';
+      sel.style.cursor = 'pointer';
+    }
     onGroupChange();
   }
 
   function onGroupChange() {
-    const g = groups.find(x => x.id === document.getElementById('groupSelect').value);
-    document.getElementById('groupBadge').textContent = g ? g.name : 'Выбрать группу';
+    const sel = document.getElementById('groupSelect');
+    const g = groups.find(x => x.id === sel.value);
+    if (g && !localStorage.getItem('locked_group_id')) {
+      localStorage.setItem('locked_group_id', g.id);
+      sel.disabled = true;
+      sel.style.opacity = '0.85';
+    }
+    document.getElementById('groupBadge').textContent = g ? ('🔒 ' + g.name) : 'Выбрать группу';
     document.getElementById('deliveryBanner').innerHTML = g
       ? `📍 <b>${g.name}</b> (${g.address || ''})<br>Сбор до: <b>${g.collect_until}</b> • Выдача: <b>${g.delivery_date}</b>`
       : '👆 Выберите вашу группу, чтобы увидеть дату выдачи';
   }
+
   function renderProducts() {
-       const q = document.getElementById('searchInput').value.toLowerCase().trim();
+    const q = document.getElementById('searchInput').value.toLowerCase().trim();
     const favs = getFavs();
     document.getElementById('productsGrid').innerHTML = products
       .filter(p => {
-        const matchCat = activeCategory === 'Все' ? true : (activeCategory === '❤️ Избранное' ? favs.includes(p.id) : p.category === activeCategory);
-        return matchCat && (p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q));
+        const matchCat = activeCategory === 'Все' ? true : (activeCategory === 'Избранное' ? favs.includes(p.id) : p.category === activeCategory);
       })
       .sort((a, b) => String(a.id).padStart(6, '0').localeCompare(String(b.id).padStart(6, '0')))
       .map(p => {
