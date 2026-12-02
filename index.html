@@ -184,7 +184,7 @@
            <div style="display:flex; gap:6px; margin-bottom:12px;">
         <button id="cabTabActive" class="pill-btn" style="flex:1; background:rgba(16,185,129,0.2); border-color:var(--accent); color:#34d399;" onclick="setCabTab('active')">⏳ В сборе</button>
         <button id="cabTabDone" class="pill-btn" style="flex:1;" onclick="setCabTab('done')">✅ Полученные</button>
-        <button id="cabTabFav" class="pill-btn" style="flex:1;" onclick="setCabTab('fav')">Избранное</button>
+        <button id="cabTabFav" class="pill-btn" style="flex:1;" onclick="setCabTab('fav')">❤️ Избранное</button>
       </div>
 
       <div id="myOrdersList" style="font-size:13px; color:var(--muted);">Загружаем историю заказов...</div>
@@ -416,13 +416,13 @@
   }
 
    const CAT_ICONS = {
-     'Все': '✨', '❤️ Избранное': '❤️', 'Орехи': '🥜', 'Сухофрукты': '🥭', 'Масло и соус': '🫒',
+     'Все': '✨', 'Избранное': '❤️', 'Орехи': '🥜', 'Сухофрукты': '🥭', 'Масло и соус': '🫒',
     'Сладкое': '🍫', 'Специи': '🌶️', 'Чай': '🍵', 'Консервация и соусы': '🫙',
     'Турецкие сладости': '🍯', 'Наборы': '🎁', 'Сублимированные фрукты и ягоды': '🍓'
   };
 
   function renderCategories() {
-      const cats = ['Все', '❤️ Избранное', ...new Set(products.map(p => p.category))];
+      const cats = ['Все', 'Избранное', ...new Set(products.map(p => p.category))];
     document.getElementById('catsBar').innerHTML = cats.map(c => `
       <div class="oz-cat-tile ${c === activeCategory ? 'active' : ''}" onclick="setCategory('${c}')">
         <div class="oz-cat-box">${CAT_ICONS[c] || '🌿'}</div>
