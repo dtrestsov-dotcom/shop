@@ -1046,55 +1046,65 @@
     return outputArray;
   }
 
-    async function refreshPushUI() {
+     async function refreshPushUI() {
     const box = document.getElementById('cabPushBox');
     const title = document.getElementById('cabPushTitle');
     const sub = document.getElementById('cabPushSub');
     const btn = document.getElementById('cabPushBtn');
     if (!box) return;
 
+    const isInMessenger = Boolean(
+      window.Telegram?.WebApp?.initData ||
+      window.WebApp?.initData ||
+      /Telegram|MaxApp/i.test(navigator.userAgent)
+    );
+
+    if (isInMessenger) {
+      box.style.display = 'none';
+      return;
+    }
+
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
+    if (isIOS && !isStandalone) {
+      box.style.display = 'flex';
+      title.textContent = '📲 Уведомления на iPhone';
+      sub.textContent = 'Нажмите «Поделиться» ⬆️ внизу → «На экран Домой», затем включите пуши';
+      if (btn) btn.style.display = 'none';
+      return;
+    }
+
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-      if (isIOS && !isStandalone) {
-        box.style.display = 'flex';
-        title.textContent = '📲 Уведомления на iPhone';
-        sub.textContent = 'Нажмите «Поделиться» ⬆️ → «На экран Домой», затем включите пуши';
-        btn.style.display = 'none';
-      } else {
-        box.style.display = 'none';
-      }
+      box.style.display = 'none';
       return;
     }
 
     if (Notification.permission === 'granted') {
-      const reg = await navigator.serviceWorker.ready;
-      const existing = await reg.pushManager.getSubscription();
+      const reg = await navigator.serviceWorker.getRegistration('/shop/');
+      const existing = reg ? await reg.pushManager.getSubscription() : null;
       if (existing) {
         box.style.display = 'none';
         return;
       }
     }
+
+    if (btn) btn.style.display = 'inline-block';
     box.style.display = 'flex';
   }
 
-       async function enableWebPush() {
+  async function enableWebPush() {
     const btn = document.getElementById('cabPushBtn');
     const oldText = btn ? btn.textContent : 'Включить';
     if (btn) btn.disabled = true;
     try {
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        alert('Браузер не поддерживает Push. На iPhone сначала нажмите «Поделиться» ⬆️ → «На экран Домой».');
-        return;
-      }
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') {
-        alert('Разрешение не выдано (статус: ' + perm + '). Проверьте замочек слева от адресной строки.');
+        alert('Разрешение на уведомления не выдано. Проверьте настройки сайта.');
         return;
       }
 
-      if (btn) btn.textContent = '⏳ 1/4 Ключ...';
+      if (btn) btn.textContent = '⏳ 1/3 Ключ...';
       const keyRes = await fetch(`${PROXY_URL}?action=vapid_key`);
       const keyData = await keyRes.json();
       if (!keyData.publicKey) {
@@ -1102,20 +1112,9 @@
         return;
       }
 
-      if (btn) btn.textContent = '⏳ 2/4 Воркер...';
+      if (btn) btn.textContent = '⏳ 2/3 Подписка...';
       const reg = await navigator.serviceWorker.register('/shop/sw.js', { scope: '/shop/' });
       await reg.update();
-      const sw = reg.active || reg.installing || reg.waiting;
-      if (sw && sw.state !== 'activated') {
-        await new Promise((resolve) => {
-          const t = setTimeout(resolve, 4000);
-          sw.addEventListener('statechange', () => {
-            if (sw.state === 'activated') { clearTimeout(t); resolve(); }
-          });
-        });
-      }
-
-      if (btn) btn.textContent = '⏳ 3/4 Подписка...';
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {
         sub = await Promise.race([
@@ -1123,21 +1122,18 @@
             userVisibleOnly: true,
             applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
           }),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('Таймаут Push-сервера браузера (проверьте VPN/сеть)')), 8000))
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Push-сервер не ответил. Откройте приложение с иконки на экране Домой или проверьте сеть.')), 15000))
         ]);
       }
 
-      if (btn) btn.textContent = '⏳ 4/4 База...';
+      if (btn) btn.textContent = '⏳ 3/3 База...';
       const cleanPhone = String(currentUser?.phone || '').replace(/\D/g, '');
-      const tgId = String(currentUser?.telegram_id || window.Telegram?.WebApp?.initDataUnsafe?.user?.id || '');
-      const rowKey = cleanPhone.length >= 10 ? cleanPhone : (tgId ? `tg_${tgId}` : '');
-
-      if (!rowKey) {
+      if (cleanPhone.length < 10) {
         alert('Сначала войдите в профиль по номеру телефона!');
         return;
       }
 
-      const profs = await sbFetch(`customer_profiles?phone=eq.${encodeURIComponent(rowKey)}&select=push_subscriptions`);
+      const profs = await sbFetch(`customer_profiles?phone=eq.${encodeURIComponent(cleanPhone)}&select=push_subscriptions`);
       let subs = (Array.isArray(profs) && Array.isArray(profs[0]?.push_subscriptions)) ? profs[0].push_subscriptions : [];
       const subJson = sub.toJSON();
       subs = subs.filter(s => s.endpoint !== subJson.endpoint);
@@ -1147,7 +1143,7 @@
         method: 'POST',
         headers: { 'Prefer': 'resolution=merge-duplicates' },
         body: JSON.stringify({
-          phone: rowKey,
+          phone: cleanPhone,
           customer_name: currentUser?.full_name || '',
           push_subscriptions: subs
         })
@@ -1155,7 +1151,7 @@
 
       const box = document.getElementById('cabPushBox');
       if (box) box.style.display = 'none';
-      alert('🔔 Уведомления о заказах подключены!');
+      alert('🔔 Уведомления о заказах подключены к этому устройству!');
     } catch (err) {
       alert('Ошибка: ' + err.message);
     } finally {
