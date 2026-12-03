@@ -1079,30 +1079,36 @@
     box.style.display = 'flex';
   }
 
-    async function enableWebPush() {
+      async function enableWebPush() {
+    const btn = document.getElementById('cabPushBtn');
+    const oldText = btn ? btn.textContent : 'Включить';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Подключаем...'; }
     try {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        alert('Браузер не поддерживает Push. На iPhone добавьте сайт на экран Домой.');
+        alert('Браузер не поддерживает Push. На iPhone сначала нажмите «Поделиться» ⬆️ → «На экран Домой».');
         return;
       }
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') {
-        alert('Разрешение на уведомления отклонено в настройках браузера.');
+        alert('Разрешение на уведомления не выдано (статус: ' + perm + '). Проверьте настройки сайта в браузере.');
         return;
       }
 
       const keyRes = await fetch(`${PROXY_URL}?action=vapid_key`);
       const keyData = await keyRes.json();
       if (!keyData.publicKey) {
-        alert('Ключ VAPID не найден в настройках сервера.');
+        alert('Серверный ключ VAPID не найден в настройках Yandex Cloud.');
         return;
       }
 
       const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
-      });
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+        });
+      }
 
       const cleanPhone = String(currentUser?.phone || '').replace(/\D/g, '');
       const tgId = String(currentUser?.telegram_id || window.Telegram?.WebApp?.initDataUnsafe?.user?.id || '');
@@ -1129,10 +1135,13 @@
         })
       });
 
-      await refreshPushUI();
-      alert('🔔 Уведомления о заказах подключены!');
+      const box = document.getElementById('cabPushBox');
+      if (box) box.style.display = 'none';
+      alert('🔔 Уведомления о заказах подключены к этому устройству!');
     } catch (err) {
-      alert('Ошибка: ' + err.message);
+      alert('Ошибка подключения: ' + err.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = oldText; }
     }
   }
   </script>
