@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nuts-shop-v3';
+const CACHE_NAME = 'nuts-shop-v10';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -11,9 +11,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Не перехватываем открытие страницы и внешние API — пусть браузер грузит напрямую без задержек
   if (event.request.mode === 'navigate') return;
 });
+
 self.addEventListener('push', function(event) {
   let data = { title: 'Орехи и Сухофрукты', body: 'Обновление по вашему заказу', url: '/shop/' };
   try {
@@ -26,7 +26,6 @@ self.addEventListener('push', function(event) {
       body: data.body,
       icon: '/shop/icon-192.png',
       badge: '/shop/icon-192.png',
-      vibrate:,
       data: { url: data.url || '/shop/' }
     })
   );
