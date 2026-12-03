@@ -569,6 +569,8 @@
   await loadMyOrders();
   await updateCabinetGroupUI();
    refreshPushUI();
+    bindMessengerIdsToProfile(currentUser.phone);
+
  } else {
       title.textContent = 'Вход в профиль';
       cab.style.display = 'none';
@@ -934,8 +936,8 @@
         await syncProfile({
           phone: currentUser.phone,
           full_name: name,
-          telegram_id: currentUser.telegram_id || null,
-          max_user_id: currentUser.max_user_id || null,
+          telegram_id: currentUser?.telegram_id || null,
+          max_user_id: currentUser?.max_user_id || null,
           default_group_id: gid
         });
       }
@@ -953,6 +955,7 @@
           p_comment: (document.getElementById('clientComment') || document.getElementById('orderComment'))?.value.trim() || ''
         })
       });
+      await bindMessengerIdsToProfile(phone);
       const orderNum = data?.id ? '№' + data.id : (data?.order_number || '');
       alert(`Заказ ${orderNum} оформлен на ${total} ₽!`);
       cart = []; updateCartBar(); closeModal('cartModal'); init();
@@ -1044,6 +1047,43 @@
     const outputArray = new Uint8Array(rawData.length);
     for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
     return outputArray;
+  }
+  async function bindMessengerIdsToProfile(phoneOverride) {
+    const cleanPhone = String(phoneOverride || currentUser?.phone || '').replace(/\D/g, '');
+    const tgId = String(
+      currentUser?.telegram_id ||
+      window.Telegram?.WebApp?.initDataUnsafe?.user?.id ||
+      ''
+    ).trim();
+    const urlMaxId = new URLSearchParams(window.location.search).get('max_id') || '';
+        const maxId = String(
+      currentUser?.max_user_id ||
+      currentUser?.max_id ||
+      window.WebApp?.initDataUnsafe?.user?.id ||
+      urlMaxId ||
+      ''
+    ).trim();
+
+    if (currentUser) {
+      if (tgId && !currentUser.telegram_id) currentUser.telegram_id = tgId;
+      if (maxId && !currentUser.max_id) currentUser.max_id = maxId;
+      localStorage.setItem('nut_user', JSON.stringify(currentUser));
+    }
+
+    if (cleanPhone.length < 10 || (!tgId && !maxId)) return;
+
+    const payload = {
+      phone: cleanPhone,
+      customer_name: currentUser?.full_name || ''
+    };
+    if (tgId) payload.telegram_id = tgId;
+    if (maxId) payload.max_id = maxId;
+
+    await sbFetch('customer_profiles', {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates' },
+      body: JSON.stringify(payload)
+    }).catch(() => {});
   }
 
      async function refreshPushUI() {
