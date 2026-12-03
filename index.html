@@ -1201,6 +1201,8 @@
       if (btn) { btn.disabled = false; btn.textContent = oldText; }
     }
   }
+      try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {}
+
   </script>
 
 </body>
