@@ -416,11 +416,10 @@
         localStorage.setItem('nut_cache_groups', JSON.stringify(grps));
       }
       products.forEach(p => { if (selectedVariants[p.id] == null) selectedVariants[p.id] = 0; });
-      if (statusEl) statusEl.style.display = 'none';
+            if (statusEl) statusEl.style.display = 'none';
       renderCategories(); populateGroups(); renderProducts();
+      syncFavoritesCloud(false);
     } catch (err) {
-      if (!products.length && statusEl) {
-        statusEl.style.display = 'block';
         statusEl.innerHTML = `Ошибка базы:<br><small style="color:#dc2626">${err.message}</small>`;
       }
     }
@@ -682,26 +681,65 @@
     try { return JSON.parse(localStorage.getItem('nut_favs') || '[]'); } catch { return []; }
   }
 
-    async function toggleFav(id) {
+      async function syncFavoritesCloud(pushLocal = false) {
+    const cleanPhone = String(currentUser?.phone || '').replace(/\D/g, '');
+    const tgId = String(currentUser?.telegram_id || window.Telegram?.WebApp?.initDataUnsafe?.user?.id || '');
+    if (cleanPhone.length < 10 && !tgId) return;
+
+    const filters = [];
+    if (cleanPhone.length >= 10) filters.push(`phone.eq.${encodeURIComponent(cleanPhone)}`);
+    if (tgId) filters.push(`telegram_id.eq.${encodeURIComponent(tgId)}`);
+
+    const profs = await sbFetch(`customer_profiles?or=(${filters.join(',')})&select=phone,telegram_id,default_group_id,favorites`);
+    let merged = getFavs();
+    let dbPhone = cleanPhone.length >= 10 ? cleanPhone : '';
+    let dbGrp = currentUser?.default_group_id || localStorage.getItem('locked_group_id') || '';
+
+    if (Array.isArray(profs) && profs.length) {
+      profs.forEach(p => {
+        if (Array.isArray(p.favorites)) merged = [...new Set([...merged, ...p.favorites])];
+        if (!dbPhone && p.phone && !String(p.phone).startsWith('tg_')) dbPhone = p.phone;
+        if (!dbGrp && p.default_group_id) dbGrp = p.default_group_id;
+      });
+    }
+
+    if (!pushLocal) {
+      localStorage.setItem('nut_favs', JSON.stringify(merged));
+      if (dbGrp) {
+        localStorage.setItem('locked_group_id', dbGrp);
+        if (currentUser) currentUser.default_group_id = dbGrp;
+        populateGroups();
+      }
+      renderProducts();
+      if (document.getElementById('authModal')?.classList.contains('open')) renderCabinetContent();
+    }
+
+    const rowKey = dbPhone || (tgId ? `tg_${tgId}` : '');
+    if (rowKey && (pushLocal || merged.length > 0)) {
+      const payload = {
+        phone: rowKey,
+        customer_name: currentUser?.full_name || '',
+        favorites: pushLocal ? getFavs() : merged
+      };
+      if (tgId) payload.telegram_id = tgId;
+      if (dbGrp) payload.default_group_id = dbGrp;
+
+      await sbFetch('customer_profiles', {
+        method: 'POST',
+        headers: { 'Prefer': 'resolution=merge-duplicates' },
+        body: JSON.stringify(payload)
+      });
+    }
+  }
+
+  async function toggleFav(id) {
     const favs = getFavs();
     const idx = favs.indexOf(id);
     if (idx === -1) favs.push(id); else favs.splice(idx, 1);
     localStorage.setItem('nut_favs', JSON.stringify(favs));
     renderProducts();
-    if (document.getElementById('authModal').classList.contains('open')) renderCabinetContent();
-
-    const cleanPhone = String(currentUser?.phone || '').replace(/\D/g, '');
-    if (cleanPhone.length >= 10) {
-      await sbFetch('customer_profiles', {
-        method: 'POST',
-        headers: { 'Prefer': 'resolution=merge-duplicates' },
-        body: JSON.stringify({
-          phone: cleanPhone,
-          customer_name: currentUser.full_name || '',
-          favorites: favs
-        })
-      });
-    }
+    if (document.getElementById('authModal')?.classList.contains('open')) renderCabinetContent();
+    await syncFavoritesCloud(true);
   }
 
   function setCabTab(tab) {
