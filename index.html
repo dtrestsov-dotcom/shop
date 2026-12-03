@@ -179,10 +179,20 @@
             <span id="cabPhone" style="color:var(--muted);"></span>
           </div>
           <button class="pill-btn" style="background:rgba(239,68,68,0.15); border-color:rgba(239,68,68,0.4); color:#f87171;" onclick="clientLogout()">Выйти</button>
+        <      </div>
+      <div id="cabGroupBox" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:10px 12px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div style="font-size:13px;">
+            <span style="color:var(--muted); display:block; font-size:11px;">Моя группа выдачи:</span>
+            <b id="cabGroupName">Не выбрана</b>
+          </div>
+          <button type="button" class="pill-btn" onclick="unlockAndChangeGroup()">✏️ Сменить</button>
+        </div>
+        <div id="cabGroupSelectWrap" style="display:none; margin-top:8px;">
+          <select id="cabGroupSelect" class="form-control" onchange="saveNewGroupFromCabinet(this.value)"></select>
         </div>
       </div>
-           <div style="display:flex; gap:6px; margin-bottom:12px;">
-        <button id="cabTabActive" class="pill-btn" style="flex:1; background:rgba(16,185,129,0.2); border-color:var(--accent); color:#34d399;" onclick="setCabTab('active')">⏳ В сборе</button>
+      <div style="display:flex; gap:6px; margin-bottom:12px;">
         <button id="cabTabDone" class="pill-btn" style="flex:1;" onclick="setCabTab('done')">✅ Полученные</button>
         <button id="cabTabFav" class="pill-btn" style="flex:1;" onclick="setCabTab('fav')">❤️ Избранное</button>
       </div>
@@ -548,10 +558,11 @@
       title.textContent = 'Личный кабинет';
       form.style.display = 'none';
       cab.style.display = 'block';
-      document.getElementById('cabName').textContent = currentUser.full_name || 'Покупатель';
-      document.getElementById('cabPhone').textContent = currentUser.phone || '';
-      await loadMyOrders();
-    } else {
+        document.getElementById('cabName').textContent = currentUser.full_name || 'Покупатель';
+   document.getElementById('cabPhone').textContent = currentUser.phone || '';
+   updateCabinetGroupUI();
+   await loadMyOrders();
+ } else {
       title.textContent = 'Вход в профиль';
       cab.style.display = 'none';
       form.style.display = 'block';
@@ -563,6 +574,54 @@
     localStorage.removeItem('nut_user');
     document.getElementById('authBadge').textContent = 'Войти';
     openAuth();
+  }
+  function updateCabinetGroupUI() {
+    const grpId = currentUser?.default_group_id || localStorage.getItem('locked_group_id') || '';
+    const g = groups.find(x => x.id === grpId);
+    const nameEl = document.getElementById('cabGroupName');
+    const wrapEl = document.getElementById('cabGroupSelectWrap');
+    const selEl = document.getElementById('cabGroupSelect');
+    if (nameEl) nameEl.textContent = g ? ('🔒 ' + g.name) : 'Не выбрана (выберите ниже)';
+    if (selEl) {
+      selEl.innerHTML = '<option value="">-- Выберите вашу группу ЖК --</option>' +
+        groups.map(x => `<option value="${x.id}" ${x.id === grpId ? 'selected' : ''}>${x.name}</option>`).join('');
+    }
+    if (wrapEl) wrapEl.style.display = g ? 'none' : 'block';
+  }
+
+  function unlockAndChangeGroup() {
+    if (!confirm('Вы действительно хотите сменить закреплённую группу ЖК?\nЗаказы будут приходить на новую точку выдачи.')) return;
+    const wrapEl = document.getElementById('cabGroupSelectWrap');
+    if (wrapEl) wrapEl.style.display = 'block';
+  }
+
+  async function saveNewGroupFromCabinet(newGid) {
+    if (!newGid) return;
+    localStorage.setItem('locked_group_id', newGid);
+    if (currentUser) {
+      currentUser.default_group_id = newGid;
+      localStorage.setItem('nut_user', JSON.stringify(currentUser));
+      const cleanPhone = String(currentUser.phone || '').replace(/\D/g, '');
+      if (cleanPhone.length >= 10) {
+        await sbFetch('customer_profiles', {
+          method: 'POST',
+          headers: { 'Prefer': 'resolution=merge-duplicates' },
+          body: JSON.stringify({
+            phone: cleanPhone,
+            customer_name: currentUser.full_name || '',
+            default_group_id: newGid,
+            group_locked: false
+          })
+        });
+        await sbFetch('customer_profiles?phone=eq.' + encodeURIComponent(cleanPhone), {
+          method: 'PATCH',
+          body: JSON.stringify({ group_locked: true })
+        });
+      }
+    }
+    populateGroups();
+    updateCabinetGroupUI();
+    alert('✅ Группа выдачи обновлена и закреплена!');
   }
 
   let cachedMyOrders = [];
