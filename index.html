@@ -809,11 +809,12 @@
       const idx = cachedMyOrders.indexOf(o);
       const grp = groups.find(g => g.id === o.group_id);
       const dt = new Date(o.created_at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
-      const statusBadge = o.status === 'cancel_requested'
-        ? '<span style="background:rgba(239,68,68,0.2); color:#f87171; padding:2px 8px; border-radius:10px; font-weight:700; font-size:11px;">⏳ Запрос отмены</span>'
-        : (o.status === 'new'
-          ? '<span style="background:rgba(245,158,11,0.18); color:#fbbf24; padding:2px 8px; border-radius:10px; font-weight:700; font-size:11px;">Принят в сбор</span>'
-         : '<span style="background:rgba(16,185,129,0.18); color:#34d399; padding:2px 8px; border-radius:10px; font-weight:700; font-size:11px;">Выдан ✓<' + '/span>';
+              let statusBadge = '<span style="background:rgba(16,185,129,0.18); color:#34d399; padding:2px 8px; border-radius:10px; font-weight:700; font-size:11px;">Выдан ✓</span>';
+        if (o.status === 'cancel_requested') {
+          statusBadge = '<span style="background:rgba(239,68,68,0.2); color:#f87171; padding:2px 8px; border-radius:10px; font-weight:700; font-size:11px;">⏳ Запрос отмены</span>';
+        } else if (o.status === 'new') {
+          statusBadge = '<span style="background:rgba(245,158,11,0.18); color:#fbbf24; padding:2px 8px; border-radius:10px; font-weight:700; font-size:11px;">Принят в сбор</span>';
+        }
       const isUpd = typeof updatedOrderIds !== 'undefined' && updatedOrderIds.has(String(o.id));
       const updBadge = isUpd ? `<span style="background:rgba(239,68,68,0.2); color:#f87171; padding:2px 7px; border-radius:10px; font-weight:700; font-size:11px; margin-left:6px;">● Обновлено</span>` : '';
       return `
