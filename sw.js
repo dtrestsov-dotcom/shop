@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nuts-shop-v14';
+const CACHE_NAME = 'nuts-shop-v18';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -29,7 +29,10 @@ self.addEventListener('push', function(event) {
         badge: '/shop/icon-192.png',
         data: { url: data.url || '/shop/' }
       }),
-      (self.navigator && self.navigator.setAppBadge) ? self.navigator.setAppBadge(1).catch(() => {}) : Promise.resolve()
+      (self.navigator && self.navigator.setAppBadge) ? self.navigator.setAppBadge(1).catch(() => {}) : Promise.resolve(),
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+        list.forEach(c => c.postMessage({ type: 'ORDER_UPDATED', data }));
+      })
     ])
   );
 });
