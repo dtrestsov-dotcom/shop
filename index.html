@@ -1079,10 +1079,10 @@
     box.style.display = 'flex';
   }
 
-  async function enableWebPush() {
+    async function enableWebPush() {
     try {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        alert('Ваш браузер не поддерживает Push-уведомления. На iPhone сначала добавьте сайт на экран «Домой» через кнопку «Поделиться».');
+        alert('Браузер не поддерживает Push. На iPhone добавьте сайт на экран Домой.');
         return;
       }
       const perm = await Notification.requestPermission();
@@ -1091,16 +1091,15 @@
         return;
       }
 
-      const proxyUrl = typeof PROXY_URL !== 'undefined' ? PROXY_URL : ('https://functions.yandexcloud.' + 'net/d4e8bc8b2ghfd5kgtm3j');
-      const keyRes = await fetch(`${proxyUrl}?action=vapid_key`);
+      const keyRes = await fetch(`${PROXY_URL}?action=vapid_key`);
       const keyData = await keyRes.json();
       if (!keyData.publicKey) {
-        alert('Серверный ключ VAPID не найден. Проверьте VAPID_PUBLIC_KEY в Yandex Cloud.');
+        alert('Ключ VAPID не найден в настройках сервера.');
         return;
       }
 
       const reg = await navigator.serviceWorker.ready;
-      const subscription = await reg.pushManager.subscribe({
+      const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
       });
@@ -1110,13 +1109,13 @@
       const rowKey = cleanPhone.length >= 10 ? cleanPhone : (tgId ? `tg_${tgId}` : '');
 
       if (!rowKey) {
-        alert('Сначала войдите в профиль по номеру телефона, чтобы привязать уведомления к вашим заказам!');
+        alert('Сначала войдите в профиль по номеру телефона!');
         return;
       }
 
       const profs = await sbFetch(`customer_profiles?phone=eq.${encodeURIComponent(rowKey)}&select=push_subscriptions`);
       let subs = (Array.isArray(profs) && Array.isArray(profs[0]?.push_subscriptions)) ? profs[0].push_subscriptions : [];
-      const subJson = subscription.toJSON();
+      const subJson = sub.toJSON();
       subs = subs.filter(s => s.endpoint !== subJson.endpoint);
       subs.push(subJson);
 
@@ -1131,12 +1130,11 @@
       });
 
       await refreshPushUI();
-      alert('🔔 Готово! Уведомления о заказах подключены к этому устройству.');
+      alert('🔔 Уведомления о заказах подключены!');
     } catch (err) {
-      alert('Ошибка подключения уведомлений: ' + err.message);
+      alert('Ошибка: ' + err.message);
     }
   }
-
   </script>
 
 </body>
