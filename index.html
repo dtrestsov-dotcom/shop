@@ -580,12 +580,17 @@
     async function updateCabinetGroupUI() {
     let grpId = currentUser?.default_group_id || localStorage.getItem('locked_group_id') || '';
 
-    if (!grpId && currentUser?.phone) {
+       if (currentUser?.phone) {
       const cleanPhone = String(currentUser.phone).replace(/\D/g, '');
       if (cleanPhone.length >= 10) {
-        const profs = await sbFetch(`customer_profiles?phone=eq.${encodeURIComponent(cleanPhone)}&select=default_group_id`);
-        if (Array.isArray(profs) && profs[0]?.default_group_id) {
-          grpId = profs[0].default_group_id;
+        const profs = await sbFetch(`customer_profiles?phone=eq.${encodeURIComponent(cleanPhone)}&select=default_group_id,favorites`);
+        if (Array.isArray(profs) && profs[0]) {
+          if (!grpId && profs[0].default_group_id) grpId = profs[0].default_group_id;
+          if (Array.isArray(profs[0].favorites) && profs[0].favorites.length) {
+            const mergedFavs = [...new Set([...getFavs(), ...profs[0].favorites])];
+            localStorage.setItem('nut_favs', JSON.stringify(mergedFavs));
+            renderProducts();
+          }
         }
       }
     }
@@ -677,13 +682,26 @@
     try { return JSON.parse(localStorage.getItem('nut_favs') || '[]'); } catch { return []; }
   }
 
-  function toggleFav(id) {
+    async function toggleFav(id) {
     const favs = getFavs();
     const idx = favs.indexOf(id);
     if (idx === -1) favs.push(id); else favs.splice(idx, 1);
     localStorage.setItem('nut_favs', JSON.stringify(favs));
     renderProducts();
     if (document.getElementById('authModal').classList.contains('open')) renderCabinetContent();
+
+    const cleanPhone = String(currentUser?.phone || '').replace(/\D/g, '');
+    if (cleanPhone.length >= 10) {
+      await sbFetch('customer_profiles', {
+        method: 'POST',
+        headers: { 'Prefer': 'resolution=merge-duplicates' },
+        body: JSON.stringify({
+          phone: cleanPhone,
+          customer_name: currentUser.full_name || '',
+          favorites: favs
+        })
+      });
+    }
   }
 
   function setCabTab(tab) {
@@ -710,18 +728,17 @@
         list.innerHTML = '<div style="padding:24px 0; text-align:center;">Вы пока не добавили товары в избранное.<br><small>Нажмите 🤍 на карточке любого товара на витрине.</small></div>';
         return;
       }
-            list.innerHTML = favProds.map(p => {
-        const priceLabel = p.price_500 ? `${p.price_500} ₽ / 0.5 кг` : (p.price_1000 ? `${p.price_1000} ₽ / 1 кг` : '');
-        const subLabel = (p.price_500 && p.price_1000) ? ` • ${p.price_1000} ₽ / 1 кг` : '';
+                 list.innerHTML = favProds.map(p => {
+        const v = (p.variants && p.variants[0]) || { size: '', price: 0 };
         return `
         <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
             <b style="color:#fff; font-size:13px;">${p.name}</b><br>
-            <span style="color:#34d399; font-weight:700;">${priceLabel}</span><small style="color:var(--muted);">${subLabel}</small>
+            <span style="color:#34d399; font-weight:700;">${v.price} ₽</span> <small style="color:var(--muted);">(${v.size})</small>
           </div>
           <div style="display:flex; gap:6px; flex-shrink:0;">
             <button class="pill-btn" style="background:var(--accent); color:#052e16; border:none;" onclick="addToCart('${p.id}'); closeModal('authModal'); openCart()">В корзину</button>
-            <button class="pill-btn" onclick="toggleFav('${p.id}'); renderCabinetContent();">💔</button>
+            <button class="pill-btn" onclick="toggleFav('${p.id}')">💔</button>
           </div>
         </div>`;
       }).join('');
