@@ -561,8 +561,9 @@
       cab.style.display = 'block';
         document.getElementById('cabName').textContent = currentUser.full_name || 'Покупатель';
    document.getElementById('cabPhone').textContent = currentUser.phone || '';
-   updateCabinetGroupUI();
-   await loadMyOrders();
+  await loadMyOrders();
+  await updateCabinetGroupUI();
+
  } else {
       title.textContent = 'Вход в профиль';
       cab.style.display = 'none';
@@ -576,8 +577,32 @@
     document.getElementById('authBadge').textContent = 'Войти';
     openAuth();
   }
-  function updateCabinetGroupUI() {
-    const grpId = currentUser?.default_group_id || localStorage.getItem('locked_group_id') || '';
+    async function updateCabinetGroupUI() {
+    let grpId = currentUser?.default_group_id || localStorage.getItem('locked_group_id') || '';
+
+    if (!grpId && currentUser?.phone) {
+      const cleanPhone = String(currentUser.phone).replace(/\D/g, '');
+      if (cleanPhone.length >= 10) {
+        const profs = await sbFetch(`customer_profiles?phone=eq.${encodeURIComponent(cleanPhone)}&select=default_group_id`);
+        if (Array.isArray(profs) && profs[0]?.default_group_id) {
+          grpId = profs[0].default_group_id;
+        }
+      }
+    }
+
+    if (!grpId && Array.isArray(cachedMyOrders) && cachedMyOrders[0]?.group_id) {
+      grpId = cachedMyOrders[0].group_id;
+    }
+
+    if (grpId) {
+      localStorage.setItem('locked_group_id', grpId);
+      if (currentUser && currentUser.default_group_id !== grpId) {
+        currentUser.default_group_id = grpId;
+        localStorage.setItem('nut_user', JSON.stringify(currentUser));
+      }
+      populateGroups();
+    }
+
     const g = groups.find(x => x.id === grpId);
     const nameEl = document.getElementById('cabGroupName');
     const wrapEl = document.getElementById('cabGroupSelectWrap');
