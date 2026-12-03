@@ -568,7 +568,7 @@
    document.getElementById('cabPhone').textContent = currentUser.phone || '';
   await loadMyOrders();
   await updateCabinetGroupUI();
-
+   refreshPushUI();
  } else {
       title.textContent = 'Вход в профиль';
       cab.style.display = 'none';
@@ -1046,7 +1046,7 @@
     return outputArray;
   }
 
-  async function refreshPushUI() {
+    async function refreshPushUI() {
     const box = document.getElementById('cabPushBox');
     const title = document.getElementById('cabPushTitle');
     const sub = document.getElementById('cabPushSub');
@@ -1058,6 +1058,7 @@
 
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       if (isIOS && !isStandalone) {
+        box.style.display = 'flex';
         title.textContent = '📲 Уведомления на iPhone';
         sub.textContent = 'Нажмите «Поделиться» ⬆️ → «На экран Домой», затем включите пуши';
         btn.style.display = 'none';
@@ -1071,13 +1072,11 @@
       const reg = await navigator.serviceWorker.ready;
       const existing = await reg.pushManager.getSubscription();
       if (existing) {
-        title.textContent = '✅ Уведомления включены';
-        sub.textContent = 'Вы получите пуш при изменении статуса заказа';
-        btn.textContent = 'Обновить';
-        btn.style.background = 'rgba(255,255,255,0.08)';
-        btn.style.color = '#fff';
+        box.style.display = 'none';
+        return;
       }
     }
+    box.style.display = 'flex';
   }
 
   async function enableWebPush() {
