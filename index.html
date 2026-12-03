@@ -1079,10 +1079,10 @@
     box.style.display = 'flex';
   }
 
-      async function enableWebPush() {
+       async function enableWebPush() {
     const btn = document.getElementById('cabPushBtn');
     const oldText = btn ? btn.textContent : 'Включить';
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Подключаем...'; }
+    if (btn) btn.disabled = true;
     try {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
         alert('Браузер не поддерживает Push. На iPhone сначала нажмите «Поделиться» ⬆️ → «На экран Домой».');
@@ -1090,26 +1090,44 @@
       }
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') {
-        alert('Разрешение на уведомления не выдано (статус: ' + perm + '). Проверьте настройки сайта в браузере.');
+        alert('Разрешение не выдано (статус: ' + perm + '). Проверьте замочек слева от адресной строки.');
         return;
       }
 
+      if (btn) btn.textContent = '⏳ 1/4 Ключ...';
       const keyRes = await fetch(`${PROXY_URL}?action=vapid_key`);
       const keyData = await keyRes.json();
       if (!keyData.publicKey) {
-        alert('Серверный ключ VAPID не найден в настройках Yandex Cloud.');
+        alert('Ключ VAPID не найден в Yandex Cloud.');
         return;
       }
 
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+      if (btn) btn.textContent = '⏳ 2/4 Воркер...';
+      const reg = await navigator.serviceWorker.register('/shop/sw.js', { scope: '/shop/' });
+      await reg.update();
+      const sw = reg.active || reg.installing || reg.waiting;
+      if (sw && sw.state !== 'activated') {
+        await new Promise((resolve) => {
+          const t = setTimeout(resolve, 4000);
+          sw.addEventListener('statechange', () => {
+            if (sw.state === 'activated') { clearTimeout(t); resolve(); }
+          });
         });
       }
 
+      if (btn) btn.textContent = '⏳ 3/4 Подписка...';
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await Promise.race([
+          reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+          }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Таймаут Push-сервера браузера (проверьте VPN/сеть)')), 8000))
+        ]);
+      }
+
+      if (btn) btn.textContent = '⏳ 4/4 База...';
       const cleanPhone = String(currentUser?.phone || '').replace(/\D/g, '');
       const tgId = String(currentUser?.telegram_id || window.Telegram?.WebApp?.initDataUnsafe?.user?.id || '');
       const rowKey = cleanPhone.length >= 10 ? cleanPhone : (tgId ? `tg_${tgId}` : '');
@@ -1137,9 +1155,9 @@
 
       const box = document.getElementById('cabPushBox');
       if (box) box.style.display = 'none';
-      alert('🔔 Уведомления о заказах подключены к этому устройству!');
+      alert('🔔 Уведомления о заказах подключены!');
     } catch (err) {
-      alert('Ошибка подключения: ' + err.message);
+      alert('Ошибка: ' + err.message);
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = oldText; }
     }
