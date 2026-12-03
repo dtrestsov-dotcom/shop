@@ -989,5 +989,48 @@
   })();
 
 </script>
+    <div class="modal" id="groupInfoModal" style="align-items:center; padding:12px;" onclick="if(event.target===this) closeModal('groupInfoModal')">
+    <div class="modal-content" style="max-width:420px; width:100%; margin:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <b style="font-size:16px; color:#fff;">📍 Информация о группе выдачи</b>
+        <button class="pill-btn" onclick="closeModal('groupInfoModal')">✕</button>
+      </div>
+      <div id="groupInfoBody" style="font-size:14px; line-height:1.5; color:#e5e7eb;"></div>
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button class="pill-btn" style="flex:1; background:var(--accent); color:#052e16; border:none; font-weight:700;" onclick="closeModal('groupInfoModal')">Понятно</button>
+        <button class="pill-btn" style="flex:1;" onclick="closeModal('groupInfoModal'); openAuth();">👤 В кабинет</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function openGroupInfo() {
+      const grpId = document.getElementById('groupSelect')?.value || currentUser?.default_group_id || localStorage.getItem('locked_group_id') || '';
+      const g = (typeof groups !== 'undefined' ? groups : []).find(x => x.id === grpId);
+      const body = document.getElementById('groupInfoBody');
+      if (!g) {
+        body.innerHTML = `
+          <div style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:12px;">
+            <p style="margin:0 0 8px 0;">Группа выдачи ещё не закреплена за вашим профилем.</p>
+            <p style="margin:0; color:var(--muted); font-size:13px;">Перейдите по ссылке из чата вашего ЖК или выберите группу в разделе <b>«Кабинет»</b>.</p>
+          </div>`;
+      } else {
+        body.innerHTML = `
+          <div style="background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.3); border-radius:12px; padding:12px; margin-bottom:10px;">
+            <div style="font-size:16px; font-weight:800; color:#34d399; margin-bottom:4px;">🔒 ${g.name}</div>
+            ${g.address ? `<div style="color:#d1d5db; font-size:13px;">🏠 <b>Адрес / точка:</b> ${g.address}</div>` : ''}
+          </div>
+          <div style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px; font-size:13px;">
+            <div style="margin-bottom:6px;">⏳ <b>Сбор заказов до:</b> ${g.collect_until || 'уточняется'}</div>
+            <div style="margin-bottom:6px;">🚚 <b>Дата выдачи:</b> ${g.delivery_date || 'уточняется'}</div>
+            <div style="color:var(--muted); font-size:12px; margin-top:8px; border-top:1px dashed rgba(255,255,255,0.1); padding-top:8px;">
+              Группа закреплена за вашим профилем автоматически, чтобы заказы не ушли в другой ЖК. Изменить её при переезде можно в разделе <b>«Кабинет»</b>.
+            </div>
+          </div>`;
+      }
+      document.getElementById('groupInfoModal').classList.add('open');
+    }
+  </script>
+
 </body>
 </html>
