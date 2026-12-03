@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nuts-shop-v13';
+const CACHE_NAME = 'nuts-shop-v14';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -22,12 +22,15 @@ self.addEventListener('push', function(event) {
     if (event.data) data.body = event.data.text();
   }
   event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: '/shop/icon-192.png',
-      badge: '/shop/icon-192.png',
-      data: { url: data.url || '/shop/' }
-    })
+    Promise.all([
+      self.registration.showNotification(data.title, {
+        body: data.body,
+        icon: '/shop/icon-192.png',
+        badge: '/shop/icon-192.png',
+        data: { url: data.url || '/shop/' }
+      }),
+      (self.navigator && self.navigator.setAppBadge) ? self.navigator.setAppBadge(1).catch(() => {}) : Promise.resolve()
+    ])
   );
 });
 
@@ -35,11 +38,14 @@ self.addEventListener('notificationclick', function(event) {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/shop/';
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
-      for (const client of clientList) {
-        if (client.url.includes('/shop') && 'focus' in client) return client.focus();
-      }
-      if (clients.openWindow) return clients.openWindow(targetUrl);
-    })
+    Promise.all([
+      (self.navigator && self.navigator.clearAppBadge) ? self.navigator.clearAppBadge().catch(() => {}) : Promise.resolve(),
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+        for (const client of clientList) {
+          if (client.url.includes('/shop') && 'focus' in client) return client.focus();
+        }
+        if (clients.openWindow) return clients.openWindow(targetUrl);
+      })
+    ])
   );
 });
