@@ -710,19 +710,20 @@
         list.innerHTML = '<div style="padding:24px 0; text-align:center;">Вы пока не добавили товары в избранное.<br><small>Нажмите 🤍 на карточке любого товара на витрине.</small></div>';
         return;
       }
-      list.innerHTML = favProds.map(p => {
-        const v = (p.variants && p.variants) || { size: '', price: 0 };
+            list.innerHTML = favProds.map(p => {
+        const priceLabel = p.price_500 ? `${p.price_500} ₽ / 0.5 кг` : (p.price_1000 ? `${p.price_1000} ₽ / 1 кг` : '');
+        const subLabel = (p.price_500 && p.price_1000) ? ` • ${p.price_1000} ₽ / 1 кг` : '';
         return `
-          <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div>
-              <b style="color:#fff; font-size:13px;">${p.name}</b><br>
-              <span style="color:#34d399; font-weight:700;">${v.price} ₽</span> <small style="color:var(--muted);">(${v.size})</small>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <button class="pill-btn" style="background:var(--accent); color:#052e16; border:none;" onclick="addToCart('${p.id}'); closeModal('authModal'); openCart();">В корзину</button>
-              <button class="pill-btn" onclick="toggleFav('${p.id}')">💔</button>
-            </div>
-          </div>`;
+        <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <b style="color:#fff; font-size:13px;">${p.name}</b><br>
+            <span style="color:#34d399; font-weight:700;">${priceLabel}</span><small style="color:var(--muted);">${subLabel}</small>
+          </div>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button class="pill-btn" style="background:var(--accent); color:#052e16; border:none;" onclick="addToCart('${p.id}'); closeModal('authModal'); openCart()">В корзину</button>
+            <button class="pill-btn" onclick="toggleFav('${p.id}'); renderCabinetContent();">💔</button>
+          </div>
+        </div>`;
       }).join('');
       return;
     }
