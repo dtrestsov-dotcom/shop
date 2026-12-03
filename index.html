@@ -1053,10 +1053,12 @@
     const btn = document.getElementById('cabPushBtn');
     if (!box) return;
 
+       const tgPlatform = window.Telegram?.WebApp?.platform;
     const isInMessenger = Boolean(
+      (tgPlatform && tgPlatform !== 'unknown') ||
       window.Telegram?.WebApp?.initData ||
       window.WebApp?.initData ||
-      /Telegram|MaxApp/i.test(navigator.userAgent)
+      /Telegram|MaxApp|MAX/i.test(navigator.userAgent)
     );
 
     if (isInMessenger) {
