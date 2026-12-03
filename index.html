@@ -181,14 +181,18 @@
         <button class="pill-btn" style="background:rgba(239,68,68,0.15); border-color:rgba(239,68,68,0.4); color:#f87171;" onclick="clientLogout()">Выйти</button>
       </div>
     </div>
-    <div id="cabGroupBox" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:10px 12px; margin-bottom:12px;">
-          <div style="font-size:13px;">
-            <span style="color:var(--muted); display:block; font-size:11px;">Моя группа выдачи:</span>
-            <b id="cabGroupName">Не выбрана</b>
-          </div>
-          <button type="button" class="pill-btn" onclick="unlockAndChangeGroup()">✏️ Сменить</button>
+        <div id="cabGroupBox" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:10px 14px; margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px;">
+        <div style="font-size:13px;">
+          <span style="color:var(--muted); display:block; font-size:11px;">Моя группа выдачи:</span>
+          <b id="cabGroupName">Не выбрана</b>
         </div>
-        <div id="cabGroupSelectWrap" style="display:none; margin-top:8px;">
+        <button type="button" class="pill-btn" style="flex-shrink:0; white-space:nowrap;" onclick="unlockAndChangeGroup()">✏️ Сменить</button>
+      </div>
+      <div id="cabGroupSelectWrap" style="display:none; margin-top:8px;">
+        <select id="cabGroupSelect" class="form-control" onchange="saveNewGroupFromCabinet(this.value)"></select>
+      </div>
+    </div>
           <select id="cabGroupSelect" class="form-control" onchange="saveNewGroupFromCabinet(this.value)"></select>
         </div>
       </div>
