@@ -193,6 +193,13 @@
       </div>
           </div>
            <div style="display:flex; gap:6px; margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.08); margin-bottom:12px;">
+                 <div id="cabPushBox" style="background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.25); border-radius:12px; padding:10px 14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <div style="font-size:12px; line-height:1.35;">
+        <b id="cabPushTitle" style="color:#fff; display:block;">🔔 Уведомления о заказах</b>
+        <span id="cabPushSub" style="color:var(--muted);">Приходят прямо на телефон без VPN</span>
+      </div>
+      <button type="button" id="cabPushBtn" class="pill-btn" style="background:var(--accent); color:#052e16; border:none; font-weight:700; flex-shrink:0;" onclick="enableWebPush()">Включить</button>
+    </div>
         <button id="cabTabActive" class="pill-btn" style="flex:1; background:rgba(16,185,129,0.2); border-color:var(--accent); color:#34d399;" onclick="setCabTab('active')">⏳ В сборе</button>
         <button id="cabTabDone" class="pill-btn" style="flex:1;" onclick="setCabTab('done')">✅ Полученные</button>
         <button id="cabTabFav" class="pill-btn" style="flex:1;" onclick="setCabTab('fav')">❤️ Избранное</button>
@@ -1030,6 +1037,107 @@
       }
       document.getElementById('groupInfoModal').classList.add('open');
     }
+      function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - base64String.length % 4) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+    return outputArray;
+  }
+
+  async function refreshPushUI() {
+    const box = document.getElementById('cabPushBox');
+    const title = document.getElementById('cabPushTitle');
+    const sub = document.getElementById('cabPushSub');
+    const btn = document.getElementById('cabPushBtn');
+    if (!box) return;
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      if (isIOS && !isStandalone) {
+        title.textContent = '📲 Уведомления на iPhone';
+        sub.textContent = 'Нажмите «Поделиться» ⬆️ → «На экран Домой», затем включите пуши';
+        btn.style.display = 'none';
+      } else {
+        box.style.display = 'none';
+      }
+      return;
+    }
+
+    if (Notification.permission === 'granted') {
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+      if (existing) {
+        title.textContent = '✅ Уведомления включены';
+        sub.textContent = 'Вы получите пуш при изменении статуса заказа';
+        btn.textContent = 'Обновить';
+        btn.style.background = 'rgba(255,255,255,0.08)';
+        btn.style.color = '#fff';
+      }
+    }
+  }
+
+  async function enableWebPush() {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        alert('Ваш браузер не поддерживает Push-уведомления. На iPhone сначала добавьте сайт на экран «Домой» через кнопку «Поделиться».');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        alert('Разрешение на уведомления отклонено в настройках браузера.');
+        return;
+      }
+
+      const proxyUrl = typeof PROXY_URL !== 'undefined' ? PROXY_URL : ('https://functions.yandexcloud.' + 'net/d4e8bc8b2ghfd5kgtm3j');
+      const keyRes = await fetch(`${proxyUrl}?action=vapid_key`);
+      const keyData = await keyRes.json();
+      if (!keyData.publicKey) {
+        alert('Серверный ключ VAPID не найден. Проверьте VAPID_PUBLIC_KEY в Yandex Cloud.');
+        return;
+      }
+
+      const reg = await navigator.serviceWorker.ready;
+      const subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+      });
+
+      const cleanPhone = String(currentUser?.phone || '').replace(/\D/g, '');
+      const tgId = String(currentUser?.telegram_id || window.Telegram?.WebApp?.initDataUnsafe?.user?.id || '');
+      const rowKey = cleanPhone.length >= 10 ? cleanPhone : (tgId ? `tg_${tgId}` : '');
+
+      if (!rowKey) {
+        alert('Сначала войдите в профиль по номеру телефона, чтобы привязать уведомления к вашим заказам!');
+        return;
+      }
+
+      const profs = await sbFetch(`customer_profiles?phone=eq.${encodeURIComponent(rowKey)}&select=push_subscriptions`);
+      let subs = (Array.isArray(profs) && Array.isArray(profs[0]?.push_subscriptions)) ? profs[0].push_subscriptions : [];
+      const subJson = subscription.toJSON();
+      subs = subs.filter(s => s.endpoint !== subJson.endpoint);
+      subs.push(subJson);
+
+      await sbFetch('customer_profiles', {
+        method: 'POST',
+        headers: { 'Prefer': 'resolution=merge-duplicates' },
+        body: JSON.stringify({
+          phone: rowKey,
+          customer_name: currentUser?.full_name || '',
+          push_subscriptions: subs
+        })
+      });
+
+      await refreshPushUI();
+      alert('🔔 Готово! Уведомления о заказах подключены к этому устройству.');
+    } catch (err) {
+      alert('Ошибка подключения уведомлений: ' + err.message);
+    }
+  }
+
   </script>
 
 </body>
