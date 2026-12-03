@@ -1209,6 +1209,70 @@
     }
   }
       try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {}
+  // Отслеживание обновлений заказов и красная точка на кнопке «Кабинет»
+  let updatedOrderIds = new Set();
+  let updatedHasActive = false;
+  let updatedHasDone = false;
+
+  function applyOrderDotsUI() {
+    const cabBtns = document.querySelectorAll('[onclick*="openAuth"]');
+    const hasAny = updatedOrderIds.size > 0 || localStorage.getItem('nut_unread_push') === '1';
+    cabBtns.forEach(b => b.classList.toggle('has-unread-dot', hasAny));
+
+    const tabActive = document.getElementById('cabTabActive');
+    const tabDone = document.getElementById('cabTabDone');
+    if (tabActive) tabActive.classList.toggle('has-unread-dot', updatedHasActive);
+    if (tabDone) tabDone.classList.toggle('has-unread-dot', updatedHasDone);
+  }
+
+  function checkOrdersDiff(orders) {
+    if (!Array.isArray(orders)) return;
+    let seenMap = {};
+    try { seenMap = JSON.parse(localStorage.getItem('nut_seen_orders') || '{}'); } catch {}
+    const isFirstRun = Object.keys(seenMap).length === 0;
+
+    updatedOrderIds.clear();
+    updatedHasActive = false;
+    updatedHasDone = false;
+
+    orders.forEach(o => {
+      const sig = `${o.status}|${o.total_amount}`;
+      if (!isFirstRun && seenMap[o.id] && seenMap[o.id] !== sig) {
+        updatedOrderIds.add(String(o.id));
+        if (o.status === 'completed' || o.status === 'cancelled') updatedHasDone = true;
+        else updatedHasActive = true;
+      }
+    });
+
+    if (isFirstRun) {
+      const initMap = {};
+      orders.forEach(o => { initMap[o.id] = `${o.status}|${o.total_amount}`; });
+      localStorage.setItem('nut_seen_orders', JSON.stringify(initMap));
+    }
+    applyOrderDotsUI();
+  }
+
+  function markOrdersAsSeen() {
+    localStorage.removeItem('nut_unread_push');
+    try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {}
+    if (Array.isArray(cachedMyOrders)) {
+      const map = {};
+      cachedMyOrders.forEach(o => { map[o.id] = `${o.status}|${o.total_amount}`; });
+      localStorage.setItem('nut_seen_orders', JSON.stringify(map));
+    }
+    const cabBtns = document.querySelectorAll('[onclick*="openAuth"]');
+    cabBtns.forEach(b => b.classList.remove('has-unread-dot'));
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'ORDER_UPDATED') {
+        localStorage.setItem('nut_unread_push', '1');
+        if (typeof loadMyOrders === 'function') loadMyOrders();
+        applyOrderDotsUI();
+      }
+    });
+  }
 
   </script>
 
