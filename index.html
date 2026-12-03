@@ -192,8 +192,7 @@
         <select id="cabGroupSelect" class="form-control" onchange="saveNewGroupFromCabinet(this.value)"></select>
       </div>
           </div>
-                 <div id="cabPushBox" style="background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.25); border-radius:12px; padding:10px 14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-      <div style="font-size:12px; line-height:1.35;">
+    <div id="cabPushBox" style="display:none; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.25); border-radius:12px; padding:10px 14px; margin-bottom:10px; justify-content:space-between; align-items:center; gap:8px;">
         <b id="cabPushTitle" style="color:#fff; display:block;">🔔 Уведомления о заказах</b>
         <span id="cabPushSub" style="color:var(--muted);">Приходят прямо на телефон без VPN</span>
       </div>
@@ -1093,11 +1092,12 @@
     const btn = document.getElementById('cabPushBtn');
     if (!box) return;
 
-       const tgPlatform = window.Telegram?.WebApp?.platform;
+          const hrefAndHash = window.location.href + window.location.hash;
     const isInMessenger = Boolean(
-      (tgPlatform && tgPlatform !== 'unknown') ||
+      /tgWebApp|max_id=/i.test(hrefAndHash) ||
       window.Telegram?.WebApp?.initData ||
-      window.WebApp?.initData ||
+      (window.Telegram?.WebApp?.platform && window.Telegram.WebApp.platform !== 'unknown') ||
+      window.WebApp ||
       /Telegram|MaxApp|MAX/i.test(navigator.userAgent)
     );
 
