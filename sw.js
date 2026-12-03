@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nuts-shop-v5';
+const CACHE_NAME = 'nuts-shop-v6';
 
 self.addEventListener('install', () => self.skipWaiting());
 
