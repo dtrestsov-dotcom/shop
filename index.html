@@ -1214,7 +1214,10 @@ if (typeof checkOrdersDiff === 'function') checkOrdersDiff(cachedMyOrders);
   let updatedHasActive = false;
   let updatedHasDone = false;
 
-  function applyOrderDotsUI() {
+   function applyOrderDotsUI() {
+    if (window.location.search.includes('from_push=1')) {
+      localStorage.setItem('nut_unread_push', '1');
+    }
     const cabBtns = document.querySelectorAll('[onclick*="openAuth"]');
     const hasAny = updatedOrderIds.size > 0 || localStorage.getItem('nut_unread_push') === '1';
     cabBtns.forEach(b => b.classList.toggle('has-unread-dot', hasAny));
