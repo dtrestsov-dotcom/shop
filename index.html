@@ -862,11 +862,7 @@ if (typeof checkOrdersDiff === 'function') checkOrdersDiff(cachedMyOrders);
                        ${(o.items && o.items.length)
               ? o.items.map(i => `• ${i.name} (${i.size}) × ${i.qty} шт. — <b>${i.price * i.qty} ₽</b>`).join('<br>')
               : '<span style="color:#f87171;">❌ Все позиции по заказу отсутствуют у поставщика</span>'}
-            ${(Array.isArray(o.missing_items) && o.missing_items.length)
-              ? '<div style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); color:#f87171;">Нет у поставщика:<br>' +
-                o.missing_items.map(m => `<span style="text-decoration:line-through; opacity:0.85;">• ${m.name} (${m.size || ''}) × ${m.qty || 1} шт.</span>`).join('<br>') +
-                '</div>'
-              : ''}
+                       ${o.comment ? `<div style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); color:#f87171;">${o.comment}</div>` : ''}
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
             <b style="color:#34d399; font-size:14px;">Итого: ${o.total_amount} ₽</b>
