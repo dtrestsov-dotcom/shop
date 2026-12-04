@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nuts-shop-v18';
+const CACHE_NAME = 'nuts-shop-v19';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -39,7 +39,8 @@ self.addEventListener('push', function(event) {
 
 self.addEventListener('notificationclick', function(event) {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/shop/';
+  const rawUrl = (event.notification.data && event.notification.data.url) || '/shop/';
+const targetUrl = rawUrl + (rawUrl.includes('?') ? '&' : '?') + 'from_push=1';
   event.waitUntil(
     Promise.all([
       (self.navigator && self.navigator.clearAppBadge) ? self.navigator.clearAppBadge().catch(() => {}) : Promise.resolve(),
