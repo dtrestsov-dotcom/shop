@@ -680,7 +680,7 @@
         })
       });
       cachedMyOrders = orders || [];
-
+if (typeof checkOrdersDiff === 'function') checkOrdersDiff(cachedMyOrders);
            setCabTab(currentCabTab);
     } catch (err) {
       list.innerHTML = `<p style="color:#dc2626;">Ошибка загрузки: ${err.message}</p>`;
