@@ -436,6 +436,7 @@
         sbFetch('pickup_groups?is_active=eq.true'),
         authTask
       ]);
+   if (currentUser) updateCabinetGroupUI();
 
       if (Array.isArray(prods)) {
         products = prods;
@@ -611,15 +612,23 @@
     document.getElementById('authBadge').textContent = 'Войти';
     openAuth();
   }
-    async function updateCabinetGroupUI() {
+      async function updateCabinetGroupUI() {
     let grpId = currentUser?.default_group_id || localStorage.getItem('locked_group_id') || '';
 
-       if (currentUser?.phone) {
-      const cleanPhone = String(currentUser.phone).replace(/\D/g, '');
+    if (currentUser?.phone) {
+      const cleanPhone = String(currentUser.phone).replace(/\D/g, '').replace(/^8(\d{10})$/, '7$1');
       if (cleanPhone.length >= 10) {
         const profs = await sbFetch(`customer_profiles?phone=eq.${encodeURIComponent(cleanPhone)}&select=default_group_id,favorites`);
         if (Array.isArray(profs) && profs[0]) {
-          if (!grpId && profs[0].default_group_id) grpId = profs[0].default_group_id;
+          if (profs[0].default_group_id) {
+            grpId = profs[0].default_group_id;
+            localStorage.setItem('locked_group_id', grpId);
+            localStorage.setItem('nut_group', grpId);
+            if (currentUser) {
+              currentUser.default_group_id = grpId;
+              localStorage.setItem('nut_user', JSON.stringify(currentUser));
+            }
+          }
           if (Array.isArray(profs[0].favorites) && profs[0].favorites.length) {
             const mergedFavs = [...new Set([...getFavs(), ...profs[0].favorites])];
             localStorage.setItem('nut_favs', JSON.stringify(mergedFavs));
