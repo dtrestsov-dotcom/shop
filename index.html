@@ -850,7 +850,14 @@ if (typeof checkOrdersDiff === 'function') checkOrdersDiff(cachedMyOrders);
             📍 Группа: <b style="color:#e5e7eb;">${grp ? grp.name : o.group_id}</b>${grp?.delivery_date ? ` • Выдача: <b style="color:#34d399;">${grp.delivery_date}</b>` : ''}
           </div>
           <div style="background:var(--bg); border:1px solid var(--border); padding:8px 10px; border-radius:10px; font-size:12px; color:#d1d5db; line-height:1.45; margin-bottom:8px;">
-            ${(o.items || []).map(i => `• ${i.name} (${i.size}) × ${i.qty} шт. — <b>${i.price * i.qty} ₽</b>`).join('<br>')}
+                       ${(o.items && o.items.length)
+              ? o.items.map(i => `• ${i.name} (${i.size}) × ${i.qty} шт. — <b>${i.price * i.qty} ₽</b>`).join('<br>')
+              : '<span style="color:#f87171;">❌ Все позиции по заказу отсутствуют у поставщика</span>'}
+            ${(Array.isArray(o.missing_items) && o.missing_items.length)
+              ? '<div style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); color:#f87171;">Нет у поставщика:<br>' +
+                o.missing_items.map(m => `<span style="text-decoration:line-through; opacity:0.85;">• ${m.name} (${m.size || ''}) × ${m.qty || 1} шт.</span>`).join('<br>') +
+                '</div>'
+              : ''}
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
             <b style="color:#34d399; font-size:14px;">Итого: ${o.total_amount} ₽</b>
