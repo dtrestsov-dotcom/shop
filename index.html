@@ -114,6 +114,24 @@
   .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
   .modal-header h2 { font-size: 18px; font-weight: 800; color: #fff; }
   .pill-btn { padding: 6px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
+  .has-unread-dot { position: relative !important; }
+  .has-unread-dot::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 10px;
+    height: 10px;
+    background: #ef4444;
+    border: 2px solid #0f1115;
+    border-radius: 50%;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+    z-index: 5;
+  }
+  .order-card-updated {
+    border-color: rgba(239, 68, 68, 0.65) !important;
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.35), 0 6px 20px rgba(239, 68, 68, 0.15) !important;
+  }
 
   </style>
 </head>
