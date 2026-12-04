@@ -270,7 +270,13 @@
         ...(options.headers || {})
       }
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+    if (!res.ok) {
+      let msg = String(await res.text() || '');
+      msg = msg.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!msg) msg = 'сбой сети или сервис недоступен';
+      if (msg.length > 150) msg = msg.slice(0, 150) + '…';
+      throw new Error('HTTP ' + res.status + ': ' + msg);
+    }
     const t = await res.text();
     return t ? JSON.parse(t) : null;
   }
@@ -278,62 +284,6 @@
   let products = [], groups = [], activeCategory = 'Все', selectedVariants = {}, cart = [];
   let currentUser = JSON.parse(localStorage.getItem('nut_user') || 'null');
 
-      async function syncProfile(userData) {
-    const col = userData.telegram_id ? 'telegram_id' : userData.max_id ? 'max_id' : userData.vk_id ? 'vk_id' : 'phone';
-    const val = userData[col];
-    if (!val) return;
-    try {
-      let p = null;
-      const ex = await sbFetch(`profiles?${col}=eq.${encodeURIComponent(val)}&select=*`);
-      p = Array.isArray(ex) ? ex[0] : ex;
-
-      const phoneToFind = userData.phone || (p && p.phone) || (currentUser && currentUser.phone);
-      let phoneProf = null;
-      if (phoneToFind) {
-        const clean10 = String(phoneToFind).replace(/\D/g, '').slice(-10);
-        if (clean10.length >= 10) {
-         const byPh = await sbFetch(`profiles?phone=ilike.*${clean10.slice(0,3)}*${clean10.slice(3,6)}*${clean10.slice(6,8)}*${clean10.slice(8,10)}&select=*`);
-          const list = Array.isArray(byPh) ? byPh : (byPh ? [byPh] : []);
-          phoneProf = list.find(x => !p || x.id !== p.id) || null;
-        }
-      }
-
-      if (!p && phoneProf) p = phoneProf;
-
-      if (!p) {
-        const cr = await sbFetch('profiles', {
-          method: 'POST',
-          headers: { 'Prefer': 'return=representation' },
-          body: JSON.stringify(userData)
-        });
-       p = Array.isArray(cr) ? cr[0] : cr;
-      } else {
-        if (phoneProf && phoneProf.id !== p.id) {
-          await sbFetch(`profiles?id=eq.${phoneProf.id}`, { method: 'DELETE' }).catch(() => {});
-        }
-        const merged = {
-          telegram_id: userData.telegram_id || p.telegram_id || (phoneProf && phoneProf.telegram_id) || null,
-          max_id: userData.max_id || p.max_id || (phoneProf && phoneProf.max_id) || null,
-          phone: userData.phone || p.phone || (phoneProf && phoneProf.phone) || null,
-          full_name: (userData.phone && userData.full_name)
-            ? userData.full_name
-            : (p.full_name || (phoneProf && phoneProf.full_name) || userData.full_name || null)
-        };
-        const upd = await sbFetch(`profiles?id=eq.${p.id}`, {
-          method: 'PATCH',
-          headers: { 'Prefer': 'return=representation' },
-          body: JSON.stringify(merged)
-        });
-        p = (Array.isArray(upd) ? upd : upd) || { ...p, ...merged };
-      }
-
-      if (p) {
-        currentUser = p;
-        localStorage.setItem('nut_user', JSON.stringify(p));
-        updateUserUI();
-      }
-    } catch (e) { console.warn(e); }
-  }
   async function syncProfile(userData) {
     const col = userData.telegram_id ? 'telegram_id' : userData.max_id ? 'max_id' : userData.vk_id ? 'vk_id' : 'phone';
     const val = userData[col];
@@ -839,6 +789,7 @@ if (typeof checkOrdersDiff === 'function') checkOrdersDiff(cachedMyOrders);
 
     list.innerHTML = filtered.map(o => {
       const idx = cachedMyOrders.indexOf(o);
+      const isEmptyOrder = !(o.items && o.items.length) || Number(o.total_amount) === 0;
       const grp = groups.find(g => g.id === o.group_id);
       const dt = new Date(o.created_at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
               let statusBadge = '<span style="background:rgba(16,185,129,0.18); color:#34d399; padding:2px 8px; border-radius:10px; font-weight:700; font-size:11px;">Выдан ✓</span>';
@@ -865,10 +816,12 @@ if (typeof checkOrdersDiff === 'function') checkOrdersDiff(cachedMyOrders);
                        ${o.comment ? `<div style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); color:#f87171;">${o.comment}</div>` : ''}
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-            <b style="color:#34d399; font-size:14px;">Итого: ${o.total_amount} ₽</b>
+            ${isEmptyOrder
+              ? `<b style="color:#f87171; font-size:13px;">Заказ отменён — позиции отсутствуют</b>`
+              : `<b style="color:#34d399; font-size:14px;">Итого: ${o.total_amount} ₽</b>`}
             <div style="display:flex; gap:6px;">
               ${o.status === 'new' ? `<button class="pill-btn" style="background:rgba(239,68,68,0.15); border-color:rgba(239,68,68,0.4); color:#f87171;" onclick="requestOrderCancel(${o.id})">❌ Отменить</button>` : ''}
-              <button class="pill-btn" style="background:rgba(16,185,129,0.15); border-color:var(--accent); color:#34d399;" onclick="repeatOrder(${idx})">🔄 Повторить</button>
+              ${isEmptyOrder ? '' : `<button class="pill-btn" style="background:rgba(16,185,129,0.15); border-color:var(--accent); color:#34d399;" onclick="repeatOrder(${idx})">🔄 Повторить</button>`}
             </div>
           </div>
         </div>`;
@@ -1303,6 +1256,9 @@ if (typeof checkOrdersDiff === 'function') checkOrdersDiff(cachedMyOrders);
   }
 
   if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/shop/sw.js', { scope: '/shop/' })
+      .then((reg) => { if (reg && reg.update) reg.update(); })
+      .catch(() => {});
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data && event.data.type === 'ORDER_UPDATED') {
         localStorage.setItem('nut_unread_push', '1');

@@ -184,7 +184,13 @@
       }
     });
     if (r.status === 401) { adminLogout(); throw new Error('Войдите заново'); }
-    if (!r.ok) throw new Error(await r.text());
+    if (!r.ok) {
+      let msg = String(await r.text() || '');
+      msg = msg.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!msg) msg = 'сбой сети или сервис недоступен';
+      if (msg.length > 150) msg = msg.slice(0, 150) + '…';
+      throw new Error('HTTP ' + r.status + ': ' + msg);
+    }
     const t = await r.text();
     return t ? JSON.parse(t) : null;
   }
@@ -243,8 +249,16 @@
         </div>
         <label>Итоговые фасовки и цены (можно подправить вручную)</label>
         <input type="text" id="pVariantsText" class="form-control" style="margin-bottom:8px;" placeholder="0.5 кг=350, 1 кг=700">
-        <label>Вес 1 коробки / упаковки у поставщика (кг или шт.)</label>
-        <input type="number" step="0.1" id="pBoxWeight" class="form-control" value="5">`;
+                <div class="row">
+          <div style="flex:1;">
+            <label>Вес 1 коробки у поставщика (кг / шт.)</label>
+            <input type="number" step="0.1" id="pBoxWeight" class="form-control" value="5">
+          </div>
+          <div style="flex:1;">
+            <label>Мин. остаток после фасовки (кг / шт.)</label>
+            <input type="number" step="0.1" id="pMinStock" class="form-control" value="0">
+          </div>
+        </div>`;
       pForm.insertBefore(div, document.getElementById('pPhoto').parentElement);
       document.getElementById('pPriceHalf').required = false;
       document.getElementById('pPriceFull').required = false;
@@ -253,6 +267,8 @@
     loadAll();
   }
    async function loadAll() {
+    try {
+    await req('rest/v1/rpc/refresh_group_dates', { method: 'POST', body: '{}' }).catch(() => {});
     const [ords, prods, grps] = await Promise.all([
       req('rest/v1/orders?status=neq.completed&order=id.desc'),
       req('rest/v1/products?order=sort_order.asc,id.asc'),
@@ -342,6 +358,9 @@
 
     initSupplyFilters(grps);
     renderPackingTab(window.selectedPackingWeek || 1);
+    } catch (err) {
+      alert('Не удалось загрузить данные: ' + (err && err.message ? err.message : 'сбой сети или сервис недоступен'));
+    }
   }
   function editProd(id) {
     const p = allProducts.find(x => x.id === id);
@@ -364,6 +383,7 @@
     if (document.getElementById('pBasePrice')) document.getElementById('pBasePrice').value = '';
     document.getElementById('pVariantsText').value = (p.variants || []).map(v => v.size + '=' + v.price).join(', ');
     document.getElementById('pBoxWeight').value = p.box_weight_kg || 5;
+    if (document.getElementById('pMinStock')) document.getElementById('pMinStock').value = p.min_stock_kg || 0;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -386,30 +406,81 @@
   async function announceDeliveryToday(id) {
     const g = (window.allGroups || []).find(x => x.id === id);
     if (!g) return;
-    if (!g.telegram_chat_id && !g.max_chat_id) {
+    const tgChat = String(g.telegram_chat_id || '').trim();
+    const maxChat = String(g.max_chat_id || '').trim();
+    if (!tgChat && !maxChat) {
       alert('У этой группы не указан ID Telegram или MAX чата. Нажмите «✏️ Изм.» и укажите ID чата.');
       return;
     }
     const dateStr = [g.delivery_date, g.delivery_time].filter(Boolean).join(' ');
-    if (!confirm('Отправить в чат ЖК «' + g.name + '» объявление:\n\n🚚 Выдача заказов СЕГОДНЯ (' + dateStr + ')?')) return;
+    const dateLabel = dateStr ? ' (' + dateStr + ')' : '';
+    if (!confirm('Отправить в чат ЖК «' + g.name + '» объявление:\n\n🚚 Выдача заказов СЕГОДНЯ' + dateLabel + '?')) return;
 
     const relayHost = 'tg-relay.dtrestsov.' + 'workers.dev';
-    const res = await fetch('https://' + relayHost + '?announce=delivery', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        group_id: g.id,
-        group_name: g.name,
-        delivery_date: dateStr,
-        address: g.address || '',
-        tg_chat_id: g.telegram_chat_id || '',
-        max_chat_id: g.max_chat_id || ''
-      })
-    });
-    if (res.ok) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch('https://' + relayHost + '?announce=delivery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          group_id: g.id,
+          group_name: g.name,
+          delivery_date: dateStr,
+          address: g.address || '',
+          tg_chat_id: tgChat,
+          max_chat_id: maxChat
+        })
+      });
+
+      let data = null;
+      const raw = await res.text();
+      if (raw) { try { data = JSON.parse(raw); } catch (_) { data = null; } }
+
+      if (!res.ok) {
+        alert('Ошибка отправки объявления. Проверьте, добавлен ли бот в чат ЖК как администратор.');
+        return;
+      }
+      if (data && data.ok === false) {
+        const em = String(data.error || data.message || 'неизвестная ошибка релея.');
+        alert('Объявление не отправлено: ' + (em.length > 200 ? em.slice(0, 200) + '…' : em));
+        return;
+      }
+
+      const pickSent = (names) => {
+        if (!data || typeof data !== 'object') return null;
+        for (const n of names) {
+          if (data[n] !== undefined && data[n] !== null) {
+            const v = data[n];
+            return v === true || v === 1 || v === 'ok' || v === 'sent' || v === 'success';
+          }
+        }
+        return null;
+      };
+      const sentTg = pickSent(['tg', 'telegram', 'sent_tg', 'tg_ok', 'telegram_ok']);
+      const sentMax = pickSent(['max', 'sent_max', 'max_ok']);
+
+      if (sentTg !== null || sentMax !== null) {
+        const parts = [];
+        if (tgChat && sentTg !== null) parts.push('Telegram: ' + (sentTg ? '✅' : '❌'));
+        if (maxChat && sentMax !== null) parts.push('MAX: ' + (sentMax ? '✅' : '❌'));
+        const allOk = (sentTg === null || sentTg) && (sentMax === null || sentMax);
+        const summary = parts.join(' • ');
+        if (allOk) alert('✅ Объявление о выдаче сегодня отправлено (' + summary + ').');
+        else alert('⚠️ Объявление отправлено частично: ' + summary + '. Проверьте, добавлен ли бот в проблемный чат как администратор.');
+        return;
+      }
+
       alert('✅ Объявление о выдаче сегодня успешно отправлено в группу ЖК!');
-    } else {
-      alert('Ошибка отправки объявления. Проверьте, добавлен ли бот в чат ЖК как администратор.');
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        alert('Превышено время ожидания ответа (15 сек). Проверьте соединение и повторите попытку.');
+      } else {
+        alert('Не удалось отправить объявление: сбой сети или сервис недоступен.');
+      }
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -458,6 +529,7 @@
         description: document.getElementById('pDesc').value.trim(),
         stock_kg: parseFloat(document.getElementById('pStock').value) || 0,
         box_weight_kg: parseFloat(document.getElementById('pBoxWeight').value) || 5,
+        min_stock_kg: parseFloat(document.getElementById('pMinStock')?.value) || 0,
         variants: vText ? parseVariants(vText) : [{ size: '0.5 кг', price: 0, weight_kg: 0.5 }],
         is_active: true
       };
@@ -547,15 +619,19 @@
     }
     resDiv.innerHTML = 'Считаем потребность...';
 
-    const orders = await req(`rest/v1/orders?created_at=gte.${from}T00:00:00&created_at=lte.${to}T23:59:59&order=created_at.desc`);
-    const filtered = (orders || []).filter(o => !checkedGrps.length || checkedGrps.includes(o.group_id));
+    try {
+        const allNewOrders = await req(`rest/v1/orders?status=eq.new&order=created_at.desc`);
+    window.allOrders = allNewOrders || window.allOrders || [];
+    const fromMs = new Date(`${from}T00:00:00`).getTime();
+    const toMs = new Date(`${to}T23:59:59`).getTime();
 
-       const filteredIds = new Set(filtered.map(o => o.id));
     const demand = {};
     const otherDemand = {};
-    (window.allOrders || []).forEach(o => {
-      if (o.status !== 'new') return;
-      const target = filteredIds.has(o.id) ? demand : otherDemand;
+    (allNewOrders || []).forEach(o => {
+      const createdMs = new Date(o.created_at).getTime();
+      const inPeriod = (!from || createdMs >= fromMs) && (!to || createdMs <= toMs);
+      const isSelected = inPeriod && checkedGrps.includes(o.group_id);
+      const target = isSelected ? demand : otherDemand;
       (o.items || []).forEach(it => {
         const w = (Number(it.weight_kg) || 0.5) * (Number(it.qty) || 1);
         target[it.id] = (target[it.id] || 0) + w;
@@ -567,9 +643,8 @@
       const freeStock = Number(((Number(p.stock_kg) || 0) + (otherDemand[p.id] || 0)).toFixed(3));
       const minStock = Number(p.min_stock_kg) || 0;
       const boxKg = Number(p.box_weight_kg) || 5;
-      const avail = freeStock > 0 ? freeStock : 0;
       const needTotal = ordKg + minStock;
-      const deficitKg = needTotal > avail ? Number((needTotal - avail).toFixed(3)) : 0;
+      const deficitKg = needTotal > freeStock ? Number((needTotal - freeStock).toFixed(3)) : 0;
       const boxesToBuy = deficitKg > 0 ? Math.ceil(deficitKg / boxKg) : 0;
       const buyKg = Number((boxesToBuy * boxKg).toFixed(3));
       return { p, ordKg, freeStock, minStock, boxKg, deficitKg, boxesToBuy, buyKg };
@@ -617,6 +692,9 @@
             </div>` : ''}
         </div>
       </div>`).join('');
+    } catch (err) {
+      resDiv.innerHTML = '<div class="card" style="color:#b91c1c; background:#fef2f2;">⚠️ Не удалось рассчитать закупку: ' + (err && err.message ? err.message : 'сбой сети или сервис недоступен') + '</div>';
+    }
   }
 
   async function confirmSupplyReceive() {
@@ -650,6 +728,10 @@
           p_group_ids: lastSupplyCheckedGrps
         })
       });
+      if (res && res.ok === false) {
+        alert('Ошибка приёмки: ' + (res.error || 'операция не выполнена на стороне базы. Проверьте данные и повторите.'));
+        return;
+      }
       alert('✅ Склад обновлён!' + (res && res.adjusted_orders ? ` Пересчитано заказов клиентов: ${res.adjusted_orders}` : ''));
       await loadAll();
       await calcSupply();

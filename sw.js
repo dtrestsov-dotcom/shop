@@ -1,11 +1,11 @@
-const CACHE_NAME = 'nuts-shop-v21';
+const CACHE_NAME = 'nuts-shop-v23';
 
 self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('nuts-shop-')).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -40,13 +40,16 @@ self.addEventListener('push', function(event) {
 self.addEventListener('notificationclick', function(event) {
   event.notification.close();
   const rawUrl = (event.notification.data && event.notification.data.url) || '/shop/';
-const targetUrl = rawUrl + (rawUrl.includes('?') ? '&' : '?') + 'from_push=1';
+  const targetUrl = rawUrl + (rawUrl.includes('?') ? '&' : '?') + 'from_push=1';
   event.waitUntil(
     Promise.all([
       (self.navigator && self.navigator.clearAppBadge) ? self.navigator.clearAppBadge().catch(() => {}) : Promise.resolve(),
-      clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clientList => {
         for (const client of clientList) {
-          if (client.url.includes('/shop') && 'focus' in client) return client.focus();
+          if (client.url.includes('/shop') && 'focus' in client) {
+            if ('navigate' in client) { try { await client.navigate(targetUrl); } catch (e) {} }
+            return client.focus();
+          }
         }
         if (clients.openWindow) return clients.openWindow(targetUrl);
       })
